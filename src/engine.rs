@@ -11,11 +11,13 @@ mod imp {
     use super::Cmd;
     use crate::dsp::oscillator::Oscillator;
     use oboe::*;
+    use crate::scope::{create_scope_buffer, ScopeConsumer, ScopeProducer};
 
     struct Synth {
         rx: rtrb::Consumer<Cmd>,
         playing: bool,
         oscillator: Oscillator,
+        scope: ScopeProducer,
     }
 
     impl AudioOutputCallback for Synth {
@@ -50,6 +52,8 @@ mod imp {
                     0.0
                 };
 
+                self.scope.push(sample);
+
                 *frame = (sample, sample);
             }
 
@@ -60,11 +64,13 @@ mod imp {
     pub struct Engine {
         _stream: AudioStreamAsync<Output, Synth>,
         tx: rtrb::Producer<Cmd>,
+        scope: ScopeConsumer,
     }
 
     impl Engine {
         pub fn start() -> std::result::Result<Self, oboe::Error> {
             let (tx, rx) = rtrb::RingBuffer::new(256);
+            let (scope_tx, scope_rx) = create_scope_buffer();
 
             let mut stream = AudioStreamBuilder::default()
                 .set_performance_mode(PerformanceMode::LowLatency)
@@ -76,6 +82,7 @@ mod imp {
                     rx,
                     playing: false,
                     oscillator: Oscillator::new(48_000.0),
+                    scope: scope_tx,
                 })
                 .open_stream()?;
 
@@ -84,11 +91,16 @@ mod imp {
             Ok(Self {
                 _stream: stream,
                 tx,
+                scope: scope_rx,
             })
         }
 
         pub fn send(&mut self, command: Cmd) {
             let _ = self.tx.push(command);
+        }
+
+        pub fn read_scope_samples(&mut self, output: &mut [f32]) -> usize {
+            self.scope.read_samples(output)
         }
     }
 }
@@ -99,6 +111,7 @@ mod imp {
 mod imp {
     use super::Cmd;
     use crate::dsp::oscillator::Oscillator;
+    use crate::scope::{create_scope_buffer, ScopeConsumer, ScopeProducer};
 
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{SampleFormat, Stream, StreamConfig};
@@ -109,11 +122,13 @@ mod imp {
         rx: Receiver<Cmd>,
         playing: bool,
         oscillator: Oscillator,
+        scope: ScopeProducer,
     }
 
     pub struct Engine {
         _stream: Stream,
         tx: Sender<Cmd>,
+        scope: ScopeConsumer,
     }
 
     impl Engine {
@@ -135,6 +150,7 @@ mod imp {
             let config: StreamConfig = supported_config.into();
 
             let (tx, rx) = mpsc::channel();
+            let (scope_tx, scope_rx) = create_scope_buffer();
 
             let oscillator = Oscillator::new(sample_rate);
 
@@ -144,6 +160,7 @@ mod imp {
                         rx,
                         playing: false,
                         oscillator,
+                        scope: scope_tx,
                     };
 
                     device.build_output_stream(
@@ -171,6 +188,8 @@ mod imp {
                                     0.0
                                 };
 
+                                synth.scope.push(sample);
+
                                 for channel in frame {
                                     *channel = sample;
                                 }
@@ -192,11 +211,16 @@ mod imp {
             Ok(Self {
                 _stream: stream,
                 tx,
+                scope: scope_rx,
             })
         }
 
         pub fn send(&mut self, command: Cmd) {
             let _ = self.tx.send(command);
+        }
+
+        pub fn read_scope_samples(&mut self, output: &mut [f32]) -> usize {
+            self.scope.read_samples(output)
         }
     }
 }

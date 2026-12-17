@@ -1,4 +1,5 @@
 import { Button, Slider, ComboBox } from "std-widgets.slint";
+import { Oscilloscope } from "oscilloscope.slint";
 
 export component MainWindow inherits Window {
     callback toggle(bool);
@@ -9,6 +10,7 @@ export component MainWindow inherits Window {
     property <bool> on: false;
     property <float> frequency: 440;
     property <float> amplitude: 0.2;
+    in-out property <[float]> scope_samples: [];
 
     background: #17191f;
 
@@ -27,6 +29,12 @@ export component MainWindow inherits Window {
             text: "BASE OSCILLATOR";
             color: #9299a8;
             font-size: 13px;
+        }
+
+        Oscilloscope {
+            height: 180px;
+            width: 100%;
+            samples: root.scope_samples;
         }
 
         Rectangle {
