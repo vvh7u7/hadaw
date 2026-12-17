@@ -1,0 +1,15 @@
+import { Button } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    callback toggle(bool);
+    property <bool> on: false;
+
+    VerticalLayout {
+        alignment: center;
+        padding: 24px;
+        Button {
+            text: root.on ? "Stop" : "Play 440 Hz";
+            clicked => { root.on = !root.on; root.toggle(root.on); }
+        }
+    }
+}

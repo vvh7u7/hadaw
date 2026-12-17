@@ -1,0 +1,10 @@
+    728       1 Ss    0.0  0.0    04:21:39 /usr/bin/python3 -m proton.vpn.daemon                                        
+ 116346  100443 S+    0.0  0.0       00:35 /home/hvv7u7/.cargo/bin/cargo-apk2 apk2 build --target aarch64-linux-android 
+ 116347  100443 S+    0.0  0.0       00:35 tee /tmp/hadaw-skia-build.log                                                
+ 116380  116346 Sl+   0.7  0.6       00:34 /home/hvv7u7/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo bui
+ 116392  116380 S+    0.0  0.0       00:34 /home/hvv7u7/RustroverProjects/HaDAW/target/debug/build/skia-bindings/f64e22a
+ 116394  116392 Sl+   0.1  0.0       00:34 python skia/tools/git-sync-deps                                              
+ 116402  116394 Sl+   0.0  0.0       00:34 git clone --quiet --depth=1 --no-checkout https://skia.googlesource.com/exter
+ 116420  116402 S+    0.0  0.0       00:34 /usr/lib/git-core/git remote-https origin https://skia.googlesource.com/exter
+ 116426  116420 S+    0.4  0.1       00:34 /usr/lib/git-core/git-remote-https origin https://skia.googlesource.com/exter
+ 116525  116402 S+    0.1  0.0       00:33 /usr/lib/git-core/git --shallow-file /home/hvv7u7/.cargo/registry/src/index.c
