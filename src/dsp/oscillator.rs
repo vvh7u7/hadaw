@@ -64,6 +64,18 @@ impl Oscillator {
 
         sample * self.amplitude
     }
+
+    /// Changes the sample rate while preserving oscillator parameters.
+    pub fn set_sample_rate(&mut self, sample_rate: f32) {
+        self.sample_rate = sample_rate;
+        self.frequency = self.frequency.min(sample_rate * 0.5);
+        self.phase = 0.0;
+    }
+
+    /// Resets the oscillator phase without changing its parameters.
+    pub fn reset_phase(&mut self) {
+        self.phase = 0.0;
+    }
 }
 
 #[cfg(test)]
@@ -120,5 +132,39 @@ mod tests {
         osc.set_amplitude(0.5);
 
         assert_eq!(osc.amplitude, 0.5);
+    }
+
+    #[test]
+    fn reset_phase_preserves_parameters() {
+        let mut osc = Oscillator::new(48_000.0);
+
+        osc.set_frequency(880.0);
+        osc.set_amplitude(0.7);
+        osc.set_waveform(Waveform::Square);
+
+        osc.next_sample();
+        osc.reset_phase();
+
+        assert_eq!(osc.frequency, 880.0);
+        assert_eq!(osc.amplitude, 0.7);
+        assert_eq!(osc.waveform, Waveform::Square);
+        assert_eq!(osc.phase, 0.0);
+    }
+
+    #[test]
+    fn changing_sample_rate_preserves_parameters() {
+        let mut osc = Oscillator::new(48_000.0);
+
+        osc.set_frequency(880.0);
+        osc.set_amplitude(0.7);
+        osc.set_waveform(Waveform::Triangle);
+
+        osc.set_sample_rate(44_100.0);
+
+        assert_eq!(osc.sample_rate, 44_100.0);
+        assert_eq!(osc.frequency, 880.0);
+        assert_eq!(osc.amplitude, 0.7);
+        assert_eq!(osc.waveform, Waveform::Triangle);
+        assert_eq!(osc.phase, 0.0);
     }
 }

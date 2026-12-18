@@ -1,5 +1,11 @@
-mod registry;
+pub mod device;
+pub mod oscillator;
+pub mod processor;
+pub mod registry;
 
+pub use device::Device;
+pub use oscillator::OscillatorDevice;
+pub use processor::{AudioProcessor, ProcessContext, ProcessSpec};
 pub use registry::DeviceRegistry;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
