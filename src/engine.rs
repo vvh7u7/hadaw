@@ -10,8 +10,8 @@ pub enum Cmd {
 mod imp {
     use super::Cmd;
     use crate::dsp::oscillator::Oscillator;
+    use crate::scope::{ScopeConsumer, ScopeProducer, create_scope_buffer};
     use oboe::*;
-    use crate::scope::{create_scope_buffer, ScopeConsumer, ScopeProducer};
 
     struct Synth {
         rx: rtrb::Consumer<Cmd>,
@@ -105,13 +105,11 @@ mod imp {
     }
 }
 
-
-
 #[cfg(not(target_os = "android"))]
 mod imp {
     use super::Cmd;
     use crate::dsp::oscillator::Oscillator;
-    use crate::scope::{create_scope_buffer, ScopeConsumer, ScopeProducer};
+    use crate::scope::{ScopeConsumer, ScopeProducer, create_scope_buffer};
 
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{SampleFormat, Stream, StreamConfig};
@@ -139,9 +137,7 @@ mod imp {
                 .default_output_device()
                 .ok_or("No audio output device found")?;
 
-            let supported_config = device
-                .default_output_config()
-                .map_err(|e| e.to_string())?;
+            let supported_config = device.default_output_config().map_err(|e| e.to_string())?;
 
             let sample_rate = supported_config.sample_rate().0 as f32;
             let channels = supported_config.channels() as usize;
@@ -200,11 +196,13 @@ mod imp {
                     )
                 }
 
-                _ => return Err(format!(
-                    "Unsupported audio sample format: {sample_format:?}"
-                )),
+                _ => {
+                    return Err(format!(
+                        "Unsupported audio sample format: {sample_format:?}"
+                    ));
+                }
             }
-                .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?;
 
             stream.play().map_err(|e| e.to_string())?;
 
@@ -224,6 +222,5 @@ mod imp {
         }
     }
 }
-
 
 pub use imp::Engine;

@@ -13,10 +13,7 @@ pub struct ScopeConsumer {
 pub fn create_scope_buffer() -> (ScopeProducer, ScopeConsumer) {
     let (tx, rx) = RingBuffer::new(SCOPE_BUFFER_SIZE);
 
-    (
-        ScopeProducer { tx },
-        ScopeConsumer { rx },
-    )
+    (ScopeProducer { tx }, ScopeConsumer { rx })
 }
 
 impl ScopeProducer {

@@ -1,56 +1,46 @@
-mod engine;
+pub mod core;
+pub mod devices;
+pub mod tracks;
+
 mod dsp;
+mod engine;
 mod scope;
 
-use engine::{Cmd, Engine};
 use dsp::oscillator::Waveform;
-use std::{cell::RefCell, rc::Rc};
+use engine::{Cmd, Engine};
 use slint::{ModelRc, Timer, TimerMode, VecModel};
 use std::time::Duration;
+use std::{cell::RefCell, rc::Rc};
 
 slint::include_modules!();
 
 pub fn run() {
     let ui = MainWindow::new().unwrap();
 
-    let engine = Rc::new(RefCell::new(
-        Engine::start().expect("audio init")
-    ));
+    let engine = Rc::new(RefCell::new(Engine::start().expect("audio init")));
 
     let timer = Timer::default();
 
     let weak_ui = ui.as_weak();
     let scope_engine = engine.clone();
 
-    timer.start(
-        TimerMode::Repeated,
-        Duration::from_millis(33),
-        move || {
-            let Some(ui) = weak_ui.upgrade() else {
-                return;
-            };
+    timer.start(TimerMode::Repeated, Duration::from_millis(33), move || {
+        let Some(ui) = weak_ui.upgrade() else {
+            return;
+        };
 
-            let mut buffer = [0.0_f32; 2048];
+        let mut buffer = [0.0_f32; 2048];
 
-            let count = scope_engine
-                .borrow_mut()
-                .read_scope_samples(&mut buffer);
+        let count = scope_engine.borrow_mut().read_scope_samples(&mut buffer);
 
-            if count == 0 {
-                return;
-            }
+        if count == 0 {
+            return;
+        }
 
-            let points: Vec<f32> = buffer[..count]
-                .iter()
-                .step_by(3)
-                .copied()
-                .collect();
+        let points: Vec<f32> = buffer[..count].iter().step_by(3).copied().collect();
 
-            ui.set_scope_samples(
-                ModelRc::from(Rc::new(VecModel::from(points)))
-            );
-        },
-    );
+        ui.set_scope_samples(ModelRc::from(Rc::new(VecModel::from(points))));
+    });
 
     let e = engine.clone();
     ui.on_toggle(move |playing| {

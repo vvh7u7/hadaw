@@ -41,21 +41,19 @@ impl Oscillator {
 
     pub fn next_sample(&mut self) -> f32 {
         let sample = match self.waveform {
-            Waveform::Sine => {
-                (self.phase * TAU).sin()
-            }
+            Waveform::Sine => (self.phase * TAU).sin(),
 
             Waveform::Square => {
-                if self.phase < 0.5 { 1.0 } else { -1.0 }
+                if self.phase < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
             }
 
-            Waveform::Saw => {
-                2.0 * self.phase - 1.0
-            }
+            Waveform::Saw => 2.0 * self.phase - 1.0,
 
-            Waveform::Triangle => {
-                1.0 - 4.0 * (self.phase - 0.5).abs()
-            }
+            Waveform::Triangle => 1.0 - 4.0 * (self.phase - 0.5).abs(),
         };
 
         self.phase += self.frequency / self.sample_rate;
