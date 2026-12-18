@@ -1,0 +1,16 @@
+export component Oscilloscope inherits Rectangle {
+    in property <[float]> samples: [];
+
+    background: #101820;
+    border-radius: 8px;
+    clip: true;
+
+    for sample[index] in samples: Rectangle {
+        width: 2px;
+        height: 2px;
+        background: #45d9a0;
+
+        x: index * (parent.width / max(1, samples.length - 1));
+        y: parent.height / 2 - sample * parent.height * 0.4;
+    }
+}

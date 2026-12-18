@@ -5,14 +5,15 @@ version = "0.1.0"
 edition = "2024"
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 slint = { version = "1.19.0", features = ["backend-android-activity-06"] }
+cpal = "0.16"
+rtrb = "0.3"
 
 [target.'cfg(target_os = "android")'.dependencies]
 oboe = "0.6.1"
-rtrb = "0.3"
 
 [build-dependencies]
 slint-build = "1.19.0"
@@ -29,7 +30,7 @@ min_sdk_version = 26
 target_sdk_version = 35
 
 [package.metadata.android.application]
-label = "HaDAW"
+label = "HADAW"
 debuggable = true
 
 [[package.metadata.android.application.activity]]
