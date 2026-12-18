@@ -1,11 +1,19 @@
 use crate::dsp::oscillator::{Oscillator, Waveform};
 
-use super::{AudioProcessor, Device, DeviceInfo, DeviceKind, ProcessContext, ProcessSpec};
+use super::{
+    AudioProcessor, Device, DeviceInfo, DeviceKind, ParameterId, ParameterInfo, ParameterKind,
+    ParameterValue, ProcessContext, ProcessSpec,
+};
+
+pub const FREQUENCY_PARAMETER: ParameterId = ParameterId(1);
+pub const AMPLITUDE_PARAMETER: ParameterId = ParameterId(2);
+pub const WAVEFORM_PARAMETER: ParameterId = ParameterId(3);
 
 /// Built-in oscillator instrument.
 pub struct OscillatorDevice {
     info: DeviceInfo,
     oscillator: Oscillator,
+    parameters: Vec<ParameterInfo>,
 }
 
 impl OscillatorDevice {
@@ -13,37 +21,130 @@ impl OscillatorDevice {
     pub fn new() -> Self {
         let sample_rate = 48_000.0;
 
+        let parameters = vec![
+            ParameterInfo::new(
+                FREQUENCY_PARAMETER,
+                "Frequency",
+                ParameterKind::Float {
+                    min: 20.0,
+                    max: 20_000.0,
+                    default: 440.0,
+                    unit: Some("Hz".into()),
+                },
+            ),
+            ParameterInfo::new(
+                AMPLITUDE_PARAMETER,
+                "Amplitude",
+                ParameterKind::Float {
+                    min: 0.0,
+                    max: 1.0,
+                    default: 0.2,
+                    unit: None,
+                },
+            ),
+            ParameterInfo::new(
+                WAVEFORM_PARAMETER,
+                "Waveform",
+                ParameterKind::Choice {
+                    options: vec![
+                        "Sine".into(),
+                        "Square".into(),
+                        "Saw".into(),
+                        "Triangle".into(),
+                    ],
+                    default: 0,
+                },
+            ),
+        ];
+
         Self {
             info: DeviceInfo::new("Oscillator", "HaDAW", DeviceKind::Instrument),
             oscillator: Oscillator::new(sample_rate),
+            parameters,
         }
     }
 
-    /// Changes the oscillator frequency.
     pub fn set_frequency(&mut self, frequency: f32) {
         self.oscillator.set_frequency(frequency);
     }
 
-    /// Changes the oscillator amplitude.
     pub fn set_amplitude(&mut self, amplitude: f32) {
         self.oscillator.set_amplitude(amplitude);
     }
 
-    /// Changes the oscillator waveform.
     pub fn set_waveform(&mut self, waveform: Waveform) {
         self.oscillator.set_waveform(waveform);
-    }
-}
-
-impl Default for OscillatorDevice {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
 impl Device for OscillatorDevice {
     fn info(&self) -> &DeviceInfo {
         &self.info
+    }
+
+    fn parameters(&self) -> &[ParameterInfo] {
+        &self.parameters
+    }
+
+    fn get_parameter(&self, id: ParameterId) -> Option<ParameterValue> {
+        match id {
+            FREQUENCY_PARAMETER => Some(ParameterValue::Float(self.oscillator.frequency())),
+
+            AMPLITUDE_PARAMETER => Some(ParameterValue::Float(self.oscillator.amplitude())),
+
+            WAVEFORM_PARAMETER => {
+                let index = match self.oscillator.waveform() {
+                    Waveform::Sine => 0,
+                    Waveform::Square => 1,
+                    Waveform::Saw => 2,
+                    Waveform::Triangle => 3,
+                };
+
+                Some(ParameterValue::Choice(index))
+            }
+
+            _ => None,
+        }
+    }
+
+    fn set_parameter(
+        &mut self,
+        id: ParameterId,
+        value: ParameterValue,
+    ) -> Result<(), &'static str> {
+        let parameter = self
+            .parameters
+            .iter()
+            .find(|parameter| parameter.id == id)
+            .ok_or("Unknown parameter")?;
+
+        parameter.validate_value(&value)?;
+
+        match (id, value) {
+            (FREQUENCY_PARAMETER, ParameterValue::Float(value)) => {
+                self.set_frequency(value);
+            }
+
+            (AMPLITUDE_PARAMETER, ParameterValue::Float(value)) => {
+                self.set_amplitude(value);
+            }
+
+            (WAVEFORM_PARAMETER, ParameterValue::Choice(index)) => {
+                let waveform = match index {
+                    0 => Waveform::Sine,
+                    1 => Waveform::Square,
+                    2 => Waveform::Saw,
+                    3 => Waveform::Triangle,
+                    _ => return Err("Invalid waveform"),
+                };
+
+                self.set_waveform(waveform);
+            }
+
+            _ => return Err("Parameter value type mismatch"),
+        }
+
+        Ok(())
     }
 }
 
@@ -76,6 +177,8 @@ impl AudioProcessor for OscillatorDevice {
     }
 }
 
+
+// Tests
 #[cfg(test)]
 mod tests {
     use super::*;

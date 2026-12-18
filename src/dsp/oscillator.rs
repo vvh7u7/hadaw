@@ -76,8 +76,22 @@ impl Oscillator {
     pub fn reset_phase(&mut self) {
         self.phase = 0.0;
     }
+
+    pub fn frequency(&self) -> f32 {
+        self.frequency
+    }
+
+    pub fn amplitude(&self) -> f32 {
+        self.amplitude
+    }
+
+    pub fn waveform(&self) -> Waveform {
+        self.waveform
+    }
 }
 
+
+// Tests
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -86,6 +86,8 @@ impl fmt::Debug for DeviceRegistry {
     }
 }
 
+
+// Tests
 #[cfg(test)]
 mod tests {
     use super::*;

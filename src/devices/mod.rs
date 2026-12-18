@@ -1,10 +1,12 @@
 pub mod device;
 pub mod oscillator;
+pub mod parameters;
 pub mod processor;
 pub mod registry;
 
 pub use device::Device;
 pub use oscillator::OscillatorDevice;
+pub use parameters::{ParameterId, ParameterInfo, ParameterKind, ParameterValue};
 pub use processor::{AudioProcessor, ProcessContext, ProcessSpec};
 pub use registry::DeviceRegistry;
 
