@@ -1,4 +1,4 @@
-use crate::devices::{DeviceId, DeviceInfo, DeviceRegistry};
+use crate::devices::{Device, DeviceId, DeviceRegistry};
 use crate::tracks::{Track, TrackId, TrackType};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,11 +127,14 @@ impl Project {
 
     // Device management
 
-    pub fn register_device(&mut self, info: DeviceInfo) -> Result<DeviceId, &'static str> {
-        self.devices.register(info)
+    pub fn register_device<D: Device + 'static>(
+        &mut self,
+        device: D,
+    ) -> Result<DeviceId, &'static str> {
+        self.devices.register(device)
     }
 
-    pub fn get_device(&self, id: DeviceId) -> Option<&DeviceInfo> {
+    pub fn get_device(&self, id: DeviceId) -> Option<&dyn Device> {
         self.devices.get(id)
     }
 
@@ -159,7 +162,7 @@ impl Project {
         Ok(())
     }
 
-    pub fn remove_device(&mut self, id: DeviceId) -> Option<DeviceInfo> {
+    pub fn remove_device(&mut self, id: DeviceId) -> Option<Box<dyn Device>> {
         let removed = self.devices.remove(id)?;
 
         for track in &mut self.tracks {
@@ -174,10 +177,10 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::devices::DeviceKind;
+    use crate::devices::OscillatorDevice;
 
-    fn create_test_device(name: &str) -> DeviceInfo {
-        DeviceInfo::new(name, "HaDAW", DeviceKind::Instrument)
+    fn create_test_device() -> OscillatorDevice {
+        OscillatorDevice::new()
     }
 
     #[test]
@@ -192,13 +195,11 @@ mod tests {
     fn project_can_register_device() {
         let mut project = Project::new("Test Project");
 
-        let id = project
-            .register_device(create_test_device("Basic Synth"))
-            .unwrap();
+        let id = project.register_device(create_test_device()).unwrap();
 
         let device = project.get_device(id).unwrap();
 
-        assert_eq!(device.name, "Basic Synth");
+        assert_eq!(device.info().name, "Oscillator");
         assert_eq!(project.devices().len(), 1);
     }
 
@@ -208,9 +209,7 @@ mod tests {
 
         let track_id = project.add_track("Instrument Track", TrackType::Instrument);
 
-        let device_id = project
-            .register_device(create_test_device("Basic Synth"))
-            .unwrap();
+        let device_id = project.register_device(create_test_device()).unwrap();
 
         let result = project.add_device_to_track(track_id, device_id);
 
@@ -236,9 +235,7 @@ mod tests {
     fn project_rejects_nonexistent_track() {
         let mut project = Project::new("Test Project");
 
-        let device_id = project
-            .register_device(create_test_device("Basic Synth"))
-            .unwrap();
+        let device_id = project.register_device(create_test_device()).unwrap();
 
         let result = project.add_device_to_track(TrackId(999), device_id);
 
@@ -251,9 +248,7 @@ mod tests {
 
         let track_id = project.add_track("Instrument Track", TrackType::Instrument);
 
-        let device_id = project
-            .register_device(create_test_device("Basic Synth"))
-            .unwrap();
+        let device_id = project.register_device(create_test_device()).unwrap();
 
         project.add_device_to_track(track_id, device_id).unwrap();
 
@@ -270,9 +265,7 @@ mod tests {
 
         let second_track = project.add_track("Track 2", TrackType::Instrument);
 
-        let device_id = project
-            .register_device(create_test_device("Basic Synth"))
-            .unwrap();
+        let device_id = project.register_device(create_test_device()).unwrap();
 
         project.add_device_to_track(first_track, device_id).unwrap();
         project
