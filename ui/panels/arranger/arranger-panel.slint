@@ -1,0 +1,408 @@
+import { Button, ListView } from "std-widgets.slint";
+import { TrackView } from "../../models.slint";
+import { TrackHeader } from "./track-header.slint";
+
+export component ArrangerPanel inherits Rectangle {
+    callback add-instrument-track();
+    callback add-audio-track();
+    callback remove-track(string);
+    callback select-track(string);
+    callback set-track-height(string, float);
+
+    callback set-track-muted(string, bool);
+    callback set-track-solo(string, bool);
+    callback set-track-armed(string, bool);
+
+    in property <[TrackView]> tracks: [];
+    in property <string> selected-track-id: "";
+
+    // Shared track header width
+    property <length> track-header-width: 236px;
+    property <length> drag-start-width: 236px;
+
+    // Add track popup menu
+    property <bool> add-menu-open: false;
+
+    // Shared horizontal timeline position
+    in-out property <length> timeline-scroll-x: 0px;
+
+    background: #17191f;
+
+    // Main content wrapper.
+    // The global resizer is placed outside this layout.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+
+        VerticalLayout {
+            spacing: 0px;
+
+            // ARRANGER TITLE
+            Rectangle {
+                height: 44px;
+                background: #20232b;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+
+                    Text {
+                        text: "ARRANGER";
+                        color: #ffffff;
+                        font-size: 12px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // HEADER TOOLBAR + TIMELINE RULER
+            HorizontalLayout {
+                spacing: 0px;
+                height: 76px;
+
+                // TRACK HEADER TOOLBAR
+                Rectangle {
+                    width: root.track-header-width;
+                    background: #252b35;
+
+                    VerticalLayout {
+                        padding: 8px;
+                        alignment: center;
+
+                        Text {
+                            text: "TRACKS";
+                            color: #9299a8;
+                            font-size: 10px;
+                            font-weight: 700;
+                        }
+                    }
+                }
+
+                // TIMELINE RULER
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: #252b35;
+
+                    Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: 2400px;
+                        content-height: 76px;
+                        content-x <=> root.timeline-scroll-x;
+
+                        Rectangle {
+                            width: 2400px;
+                            height: 76px;
+                            background: #252b35;
+
+                            for bar in [
+                                0, 1, 2, 3, 4, 5, 6, 7,
+                                8, 9, 10, 11, 12, 13, 14, 15
+                            ]: Rectangle {
+                                x: bar * 150px;
+                                width: 150px;
+                                height: 76px;
+                                background: #252b35;
+
+                                Text {
+                                    x: 8px;
+                                    y: 8px;
+                                    text: bar + 1;
+                                    color: #9299a8;
+                                    font-size: 10px;
+                                }
+
+                                Rectangle {
+                                    y: 28px;
+                                    width: 1px;
+                                    height: 48px;
+                                    background: #343b48;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TRACK ROWS
+            if root.tracks.length > 0: ListView {
+                vertical-stretch: 1;
+
+                for track in root.tracks: Rectangle {
+                    track-row := Rectangle {
+                        property <length> row-height: track.height;
+                        property <length> drag-start-height: track.height;
+
+                        width: parent.width;
+                        height: row-height;
+
+                        VerticalLayout {
+                            spacing: 0px;
+
+                            // TRACK HEADER + TIMELINE LANE
+                            HorizontalLayout {
+                                height: track-row.row-height - 6px;
+                                spacing: 0px;
+
+                                // TRACK HEADER
+                                TrackHeader {
+                                    width: root.track-header-width;
+
+                                    track-name: track.name;
+                                    track-type: track.track_type;
+                                    device-count: track.device_count;
+
+                                    muted: track.muted;
+                                    solo: track.solo;
+                                    armed: track.armed;
+
+                                    selected: root.selected-track-id == track.id;
+
+                                    select-track => {
+                                        root.select-track(track.id);
+                                    }
+
+                                    remove-track => {
+                                        root.remove-track(track.id);
+                                    }
+
+                                    set-muted(value) => {
+                                        root.set-track-muted(track.id, value);
+                                    }
+
+                                    set-solo(value) => {
+                                        root.set-track-solo(track.id, value);
+                                    }
+
+                                    set-armed(value) => {
+                                        root.set-track-armed(track.id, value);
+                                    }
+                                }
+
+                                // TIMELINE LANE
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: #20232b;
+
+                                    Flickable {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        content-width: 2400px;
+                                        content-height: track-row.row-height - 6px;
+                                        content-x <=> root.timeline-scroll-x;
+
+                                        Rectangle {
+                                            width: 2400px;
+                                            height: track-row.row-height - 6px;
+                                            background: #20232b;
+
+                                            for bar in [
+                                                0, 1, 2, 3, 4, 5, 6, 7,
+                                                8, 9, 10, 11, 12, 13, 14, 15
+                                            ]: Rectangle {
+                                                x: bar * 150px;
+                                                width: 150px;
+                                                height: parent.height;
+                                                background: #20232b;
+
+                                                Rectangle {
+                                                    width: 1px;
+                                                    height: parent.height;
+                                                    background: #303744;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if root.selected-track-id == track.id: Rectangle {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        border-width: 1px;
+                                        border-color: #536d91;
+                                        background: transparent;
+                                    }
+                                }
+                            }
+
+                            // INDIVIDUAL TRACK HEIGHT RESIZER
+                            Rectangle {
+                                height: 6px;
+                                background: #252b35;
+
+                                Rectangle {
+                                    y: 2px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: height-resizer.has-hover
+                                        ? #82a9e8
+                                        : #343b48;
+                                }
+
+                                height-resizer := TouchArea {
+                                    mouse-cursor: ns-resize;
+
+                                    pointer-event(event) => {
+                                        if event.kind == PointerEventKind.down {
+                                            track-row.drag-start-height =
+                                                track-row.row-height;
+                                        }
+
+                                        if event.kind == PointerEventKind.up {
+                                            root.set-track-height(
+                                                track.id,
+                                                track-row.row-height / 1px
+                                            );
+                                        }
+                                    }
+
+                                    moved => {
+                                        if self.pressed {
+                                            track-row.row-height = min(
+                                                180px,
+                                                max(
+                                                    48px,
+                                                    track-row.drag-start-height
+                                                    + self.mouse-y
+                                                    - self.pressed-y
+                                                )
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // EMPTY STATE
+            if root.tracks.length == 0: Rectangle {
+                vertical-stretch: 1;
+                background: #20232b;
+
+                Text {
+                    text: "Create a track to begin arranging your project";
+                    color: #777f8e;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            // ADD TRACK FOOTER
+            Rectangle {
+                height: 52px;
+                background: #252b35;
+
+                HorizontalLayout {
+                    spacing: 0px;
+
+                    // LEFT: TRACK HEADER FOOTER
+                    Rectangle {
+                    width: root.track-header-width;
+                    background: #252b35;
+
+                    // Plus button
+                    VerticalLayout {
+                        alignment: center;
+
+                        Button {
+                        text: "+";
+                        width: 36px;
+                        height: 36px;
+
+                        clicked => {
+                            root.add-menu-open = !root.add-menu-open;
+                                }
+                            }
+                        }
+
+                        // ADD TRACK POPUP MENU
+                        if root.add-menu-open: Rectangle {
+                            x: 8px;
+                            y: -96px;
+
+                            width: 180px;
+                            height: 88px;
+
+                            background: #303642;
+                            border-width: 1px;
+                            border-color: #454e5e;
+
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+
+                                Button {
+                                text: "Audio Track";
+                                    clicked => {
+                                        root.add-menu-open = false;
+                                        root.add-audio-track();
+                                    }
+                                }
+
+                                Button {
+                                    text: "Instrument Track";
+                                    clicked => {
+                                        root.add-menu-open = false;
+                                        root.add-instrument-track();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // RIGHT: EMPTY FOOTER AREA
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: #252b35;
+                    }
+                }
+            }
+        }
+    }
+
+    // GLOBAL TRACK HEADER RESIZER
+    // Positioned outside VerticalLayout to avoid layout conflicts.
+    Rectangle {
+        x: root.track-header-width - 6px;
+        y: 44px;
+        width: 12px;
+        height: max(0px, root.height - 44px - 52px);
+        background: transparent;
+
+        Rectangle {
+            x: 5px;
+            width: 2px;
+            height: parent.height;
+
+            background: global-width-resizer.has-hover
+                ? #82a9e8
+                : #3a3f4a;
+        }
+
+        global-width-resizer := TouchArea {
+            mouse-cursor: ew-resize;
+
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    root.drag-start-width = root.track-header-width;
+                }
+            }
+
+            moved => {
+                if self.pressed {
+                    root.track-header-width = min(
+                        420px,
+                        max(
+                            160px,
+                            root.drag-start-width
+                            + self.mouse-x
+                            - self.pressed-x
+                        )
+                    );
+                }
+            }
+        }
+    }
+}

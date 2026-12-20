@@ -74,7 +74,6 @@ impl ParameterInfo {
     }
 }
 
-
 // Tests
 #[cfg(test)]
 mod tests {
