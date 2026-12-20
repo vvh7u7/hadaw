@@ -1,0 +1,137 @@
+import { Button } from "std-widgets.slint";
+
+export component TrackHeader inherits Rectangle {
+    // Events
+    callback select-track();
+    callback remove-track();
+
+    callback set-muted(bool);
+    callback set-solo(bool);
+    callback set-armed(bool);
+
+    // Track data
+    in property <string> track-name: "";
+    in property <string> track-type: "";
+    in property <int> device-count: 0;
+    in property <bool> selected: false;
+
+    in property <bool> muted: false;
+    in property <bool> solo: false;
+    in property <bool> armed: false;
+
+    background: root.selected
+        ? #39465b
+        : #252b35;
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        // Track selection area
+        TouchArea {
+            horizontal-stretch: 1;
+
+            clicked => {
+                root.select-track();
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+
+                Text {
+                    text: root.track-name;
+                    color: #ffffff;
+                    font-size: 12px;
+                }
+
+                Text {
+                    text: root.track-type
+                        + " · "
+                        + root.device-count
+                        + " devices";
+                    color: #9299a8;
+                    font-size: 9px;
+                }
+            }
+        }
+
+        // Mute
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 3px;
+            background: root.muted ? #d69b36 : #343c49;
+
+            TouchArea {
+                clicked => {
+                    root.set-muted(!root.muted);
+                }
+            }
+
+            Text {
+                text: "M";
+                color: root.muted ? #171717 : #c5cad4;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Solo
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 3px;
+            background: root.solo ? #d6bd36 : #343c49;
+
+            TouchArea {
+                clicked => {
+                    root.set-solo(!root.solo);
+                }
+            }
+
+            Text {
+                text: "S";
+                color: root.solo ? #171717 : #c5cad4;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Arm
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 3px;
+            background: root.armed ? #c94b55 : #343c49;
+
+            TouchArea {
+                clicked => {
+                    root.set-armed(!root.armed);
+                }
+            }
+
+            Text {
+                text: "R";
+                color: root.armed ? #ffffff : #c5cad4;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Remove track
+        Button {
+            text: "×";
+
+            clicked => {
+                root.remove-track();
+            }
+        }
+    }
+}

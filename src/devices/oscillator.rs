@@ -177,7 +177,6 @@ impl AudioProcessor for OscillatorDevice {
     }
 }
 
-
 // Tests
 #[cfg(test)]
 mod tests {

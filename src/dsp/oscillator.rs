@@ -90,7 +90,6 @@ impl Oscillator {
     }
 }
 
-
 // Tests
 #[cfg(test)]
 mod tests {

@@ -1,135 +1,143 @@
-import { Button, Slider, ComboBox } from "std-widgets.slint";
+import { Button, Slider, ComboBox, ListView, LineEdit } from "std-widgets.slint";
 import { Oscilloscope } from "oscilloscope.slint";
+import { TransportArea } from "shell/transport-area.slint";
+import { TrackView, DeviceView } from "models.slint";
+import { ArrangerPanel } from "panels/arranger/arranger-panel.slint";
+import { DevicePanel } from "panels/device/device-panel.slint";
+
 
 export component MainWindow inherits Window {
+    // Existing application callbacks. Keep these stable while the UI is reorganized.
     callback toggle(bool);
     callback frequency-changed(float);
     callback amplitude-changed(float);
     callback waveform-changed(string);
 
+    callback add-instrument-track();
+    callback add-audio-track();
+    callback remove-track(string);
+    callback select-track(string);
+    callback rename-track(string);
+    callback add-oscillator();
+    callback set-track-height(string, float);
+
+    callback set-track-muted(string, bool);
+    callback set-track-solo(string, bool);
+    callback set-track-armed(string, bool);
+
+    in property <string> selected_track_id: "";
+    in property <[TrackView]> tracks: [];
+    in property <string> selected_track_name: "";
+    in property <string> selected_track_type: "";
+    in property <int> selected_track_device_count: 0;
+    in property <[DeviceView]> selected_track_devices: [];
+
     property <bool> on: false;
     property <float> frequency: 440;
     property <float> amplitude: 0.2;
-    in-out property <[float]> scope_samples: [];
 
+    in-out property <[float]> scope_samples: [];
+    in-out property <string> rename_text: "";
+
+    title: "HADAW";
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 760px;
+    min-height: 560px;
     background: #17191f;
 
     VerticalLayout {
-        padding: 24px;
-        spacing: 20px;
+        padding-top: 40px;
+        spacing: 0px;
 
-        Text {
-            text: "HADAW";
-            color: #ffffff;
-            font-size: 30px;
-            font-weight: 700;
-        }
+        // TRANSPORT AREA
+        TransportArea {
+            height: 58px;
 
-        Text {
-            text: "BASE OSCILLATOR";
-            color: #9299a8;
-            font-size: 13px;
-        }
+            is-playing: root.on;
+            tempo: 120;
+            time-signature: "4/4";
+            project-name: "DEV PROJECT";
 
-        Oscilloscope {
-            height: 180px;
-            width: 100%;
-            samples: root.scope_samples;
-        }
-
-        Rectangle {
-            background: #242832;
-            border-radius: 12px;
-            height: 110px;
-
-            VerticalLayout {
-                spacing: 12px;
-                padding: 16px;
-
-                Text {
-                    text: "Waveform";
-                    color: #ffffff;
-                    font-size: 16px;
-                }
-
-                ComboBox {
-                    model: ["Sine", "Square", "Saw", "Triangle"];
-
-                    selected(value) => {
-                        root.waveform-changed(value);
-                    }
-                }
+            toggle(value) => {
+                root.on = value;
+                root.toggle(value);
             }
         }
 
-        Rectangle {
-            background: #242832;
-            border-radius: 12px;
-            height: 110px;
+        // MAIN WORKSPACE: ARRANGER
+        ArrangerPanel {
+            vertical-stretch: 1;
 
-            VerticalLayout {
-                spacing: 12px;
-                padding: 16px;
+            tracks: root.tracks;
+            selected-track-id: root.selected_track_id;
 
-                Text {
-                    text: "Frequency";
-                    color: #ffffff;
-                    font-size: 16px;
-                }
+            add-instrument-track => {
+                root.add-instrument-track();
+            }
 
-                Slider {
-                    minimum: 20;
-                    maximum: 2000;
-                    value: root.frequency;
+            add-audio-track => {
+                root.add-audio-track();
+            }
 
-                    changed => {
-                        root.frequency = self.value;
-                        root.frequency-changed(self.value);
-                    }
-                }
+            remove-track(id) => {
+                root.remove-track(id);
+            }
+
+            select-track(id) => {
+                root.select-track(id);
+            }
+
+            set-track-height(id, height) => {
+                root.set-track-height(id, height);
+            }
+
+            set-track-muted(id, value) => {
+                root.set-track-muted(id, value);
+            }
+
+            set-track-solo(id, value) => {
+                root.set-track-solo(id, value);
+            }
+
+            set-track-armed(id, value) => {
+                root.set-track-armed(id, value);
             }
         }
 
-        Rectangle {
-            background: #242832;
-            border-radius: 12px;
-            height: 110px;
+        // BOTTOM: DEVICE WORKSPACE
+        DevicePanel {
+            height: 286px;
 
-            VerticalLayout {
-                spacing: 12px;
-                padding: 16px;
+            selected-track-id: root.selected_track_id;
+            selected-track-name: root.selected_track_name;
+            selected-track-type: root.selected_track_type;
+            selected-track-devices: root.selected_track_devices;
 
-                Text {
-                    text: "Amplitude";
-                    color: #ffffff;
-                    font-size: 16px;
-                }
+            rename-text: root.rename_text;
+            frequency: root.frequency;
+            amplitude: root.amplitude;
+            scope-samples: root.scope_samples;
 
-                Slider {
-                    minimum: 0;
-                    maximum: 1;
-                    value: root.amplitude;
-
-                    changed => {
-                        root.amplitude = self.value;
-                        root.amplitude-changed(self.value);
-                    }
-                }
+            rename-track(name) => {
+                root.rename-track(name);
             }
-        }
 
-        Button {
-            text: root.on ? "Stop" : "Play";
-            clicked => {
-                root.on = !root.on;
-                root.toggle(root.on);
+            add-oscillator => {
+                root.add-oscillator();
             }
-        }
 
-        Text {
-            text: "OSCILLATOR  |  48 kHz";
-            color: #9299a8;
-            horizontal-alignment: center;
+            frequency-changed(value) => {
+                root.frequency-changed(value);
+            }
+
+            amplitude-changed(value) => {
+                root.amplitude-changed(value);
+            }
+
+            waveform-changed(value) => {
+                root.waveform-changed(value);
+            }
         }
     }
 }

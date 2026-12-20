@@ -1,0 +1,72 @@
+import { Button } from "std-widgets.slint";
+
+export component TransportArea inherits Rectangle {
+    // Events
+    callback toggle(bool);
+
+    // Input properties
+    in property <bool> is-playing: false;
+    in property <float> tempo: 120;
+    in property <string> time-signature: "4/4";
+    in property <string> project-name: "DEV PROJECT";
+    in property <string> dsp-status: "DSP: --";
+
+    background: #20232b;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+
+        Text {
+            text: "HADAW";
+            color: #ffffff;
+            font-size: 21px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            width: 1px;
+            background: #3a3f4a;
+        }
+
+        Button {
+            text: root.is-playing ? "Stop" : "Play";
+
+            clicked => {
+                root.toggle(!root.is-playing);
+            }
+        }
+
+        Text {
+            text: root.tempo + " BPM";
+            color: #ffffff;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.time-signature;
+            color: #9299a8;
+            vertical-alignment: center;
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+        }
+
+        Text {
+            text: root.dsp-status;
+            color: #9299a8;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.project-name;
+            color: #9299a8;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+    }
+}
