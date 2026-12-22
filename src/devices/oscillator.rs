@@ -263,11 +263,15 @@ mod tests {
         device.reset();
 
         let context = ProcessContext::from_spec(&spec);
-        let mut buffer = [0.0_f32; 1];
+        let mut buffer = [0.0_f32; 128];
 
-        device.process(&mut buffer, &context);
+        // Process enough samples for amplitude smoothing to finish.
+        for _ in 0..8 {
+            device.process(&mut buffer, &context);
+        }
 
-        // Square waveform starts at +1.0, multiplied by amplitude.
-        assert!((buffer[0] - 0.7).abs() < 0.0001);
+        // Square waveform produces either +1.0 or -1.0.
+        // After smoothing, the absolute amplitude must be 0.7.
+        assert!((buffer[127].abs() - 0.7).abs() < 0.0001);
     }
 }

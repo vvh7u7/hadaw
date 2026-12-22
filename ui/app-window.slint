@@ -25,12 +25,18 @@ export component MainWindow inherits Window {
     callback set-track-solo(string, bool);
     callback set-track-armed(string, bool);
 
+    callback tempo-changed(float);
+    callback time-signature-changed(int, int);
+
     in property <string> selected_track_id: "";
     in property <[TrackView]> tracks: [];
     in property <string> selected_track_name: "";
     in property <string> selected_track_type: "";
     in property <int> selected_track_device_count: 0;
     in property <[DeviceView]> selected_track_devices: [];
+    in property <float> tempo: 120;
+    in property <int> time-signature-numerator: 4;
+    in property <int> time-signature-denominator: 4;
 
     property <bool> on: false;
     property <float> frequency: 440;
@@ -55,13 +61,24 @@ export component MainWindow inherits Window {
             height: 58px;
 
             is-playing: root.on;
-            tempo: 120;
-            time-signature: "4/4";
+            tempo: root.tempo;
+            time-signature-numerator: root.time-signature-numerator;
+            time-signature-denominator: root.time-signature-denominator;
+
+
             project-name: "DEV PROJECT";
 
             toggle(value) => {
                 root.on = value;
                 root.toggle(value);
+            }
+
+            tempo-changed(value) => {
+                root.tempo-changed(value);
+            }
+
+            time-signature-changed(numerator, denominator) => {
+                root.time-signature-changed(numerator, denominator);
             }
         }
 

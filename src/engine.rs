@@ -6,19 +6,51 @@ pub enum Cmd {
     SetWaveform(crate::dsp::oscillator::Waveform),
 }
 
+struct Synth {
+    rx: rtrb::Consumer<Cmd>,
+    playing: bool,
+    oscillator: crate::dsp::oscillator::Oscillator,
+    scope: crate::scope::ScopeProducer,
+}
+
+impl Synth {
+    fn process_commands(&mut self) {
+        while let Ok(command) = self.rx.pop() {
+            match command {
+                Cmd::Play(playing) => {
+                    self.playing = playing;
+                }
+                Cmd::SetFreq(frequency) => {
+                    self.oscillator.set_frequency(frequency);
+                }
+                Cmd::SetAmplitude(amplitude) => {
+                    self.oscillator.set_amplitude(amplitude);
+                }
+                Cmd::SetWaveform(waveform) => {
+                    self.oscillator.set_waveform(waveform);
+                }
+            }
+        }
+    }
+
+    fn next_sample(&mut self) -> f32 {
+        let sample = if self.playing {
+            self.oscillator.next_sample()
+        } else {
+            0.0
+        };
+
+        self.scope.push(sample);
+        sample
+    }
+}
+
 #[cfg(target_os = "android")]
 mod imp {
-    use super::Cmd;
+    use super::{Cmd, Synth};
     use crate::dsp::oscillator::Oscillator;
-    use crate::scope::{ScopeConsumer, ScopeProducer, create_scope_buffer};
+    use crate::scope::{ScopeConsumer, create_scope_buffer};
     use oboe::*;
-
-    struct Synth {
-        rx: rtrb::Consumer<Cmd>,
-        playing: bool,
-        oscillator: Oscillator,
-        scope: ScopeProducer,
-    }
 
     impl AudioOutputCallback for Synth {
         type FrameType = (f32, Stereo);
@@ -28,32 +60,10 @@ mod imp {
             _s: &mut dyn AudioOutputStreamSafe,
             out: &mut [(f32, f32)],
         ) -> DataCallbackResult {
-            while let Ok(command) = self.rx.pop() {
-                match command {
-                    Cmd::Play(playing) => {
-                        self.playing = playing;
-                    }
-                    Cmd::SetFreq(frequency) => {
-                        self.oscillator.set_frequency(frequency);
-                    }
-                    Cmd::SetAmplitude(amplitude) => {
-                        self.oscillator.set_amplitude(amplitude);
-                    }
-                    Cmd::SetWaveform(waveform) => {
-                        self.oscillator.set_waveform(waveform);
-                    }
-                }
-            }
+            self.process_commands();
 
             for frame in out.iter_mut() {
-                let sample = if self.playing {
-                    self.oscillator.next_sample()
-                } else {
-                    0.0
-                };
-
-                self.scope.push(sample);
-
+                let sample = self.next_sample();
                 *frame = (sample, sample);
             }
 
@@ -107,25 +117,18 @@ mod imp {
 
 #[cfg(not(target_os = "android"))]
 mod imp {
-    use super::Cmd;
+    use super::{Cmd, Synth};
     use crate::dsp::oscillator::Oscillator;
-    use crate::scope::{ScopeConsumer, ScopeProducer, create_scope_buffer};
+    use crate::scope::{ScopeConsumer, create_scope_buffer};
 
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{SampleFormat, Stream, StreamConfig};
 
-    use std::sync::mpsc::{self, Receiver, Sender};
-
-    struct Synth {
-        rx: Receiver<Cmd>,
-        playing: bool,
-        oscillator: Oscillator,
-        scope: ScopeProducer,
-    }
+    use rtrb::{Producer, RingBuffer};
 
     pub struct Engine {
         _stream: Stream,
-        tx: Sender<Cmd>,
+        tx: Producer<Cmd>,
         scope: ScopeConsumer,
     }
 
@@ -145,7 +148,7 @@ mod imp {
 
             let config: StreamConfig = supported_config.into();
 
-            let (tx, rx) = mpsc::channel();
+            let (tx, rx) = RingBuffer::<Cmd>::new(256);
             let (scope_tx, scope_rx) = create_scope_buffer();
 
             let oscillator = Oscillator::new(sample_rate);
@@ -162,29 +165,10 @@ mod imp {
                     device.build_output_stream(
                         &config,
                         move |output: &mut [f32], _| {
-                            while let Ok(command) = synth.rx.try_recv() {
-                                match command {
-                                    Cmd::Play(value) => synth.playing = value,
-                                    Cmd::SetFreq(value) => {
-                                        synth.oscillator.set_frequency(value);
-                                    }
-                                    Cmd::SetAmplitude(value) => {
-                                        synth.oscillator.set_amplitude(value);
-                                    }
-                                    Cmd::SetWaveform(value) => {
-                                        synth.oscillator.set_waveform(value);
-                                    }
-                                }
-                            }
+                            synth.process_commands();
 
                             for frame in output.chunks_mut(channels) {
-                                let sample = if synth.playing {
-                                    synth.oscillator.next_sample()
-                                } else {
-                                    0.0
-                                };
-
-                                synth.scope.push(sample);
+                                let sample = synth.next_sample();
 
                                 for channel in frame {
                                     *channel = sample;
@@ -214,7 +198,7 @@ mod imp {
         }
 
         pub fn send(&mut self, command: Cmd) {
-            let _ = self.tx.send(command);
+            let _ = self.tx.push(command);
         }
 
         pub fn read_scope_samples(&mut self, output: &mut [f32]) -> usize {

@@ -1,0 +1,46 @@
+import { DrumControl } from "../controls/drum-control.slint";
+
+export component TempoControl inherits Rectangle {
+    callback tempo-changed(float);
+
+    in property <float> tempo: 120;
+
+    background: transparent;
+    width: 68px;
+    height: 36px;
+
+    DrumControl {
+        width: parent.width;
+        height: parent.height;
+
+        value: root.tempo;
+
+        minimum: 20;
+        maximum: 999;
+
+        value-step: 1;
+        wheel-step: 1;
+        sensitivity: 8px;
+
+        unit: "BPM";
+        unit-width: 22px;
+
+        editable: true;
+        drag-enabled: true;
+        wheel-enabled: true;
+
+        drum-enabled: true;
+        show-drum-on-hover: true;
+        always-show-drum: false;
+
+        // Drag up increases BPM
+        drag-up-increases: true;
+
+        // Wheel up decreases BPM
+        wheel-up-increases: false;
+
+        value-changed(value) => {
+            root.tempo-changed(value);
+        }
+    }
+}

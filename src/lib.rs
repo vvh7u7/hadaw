@@ -1,11 +1,12 @@
 pub mod app;
 pub mod core;
 pub mod devices;
-pub mod tracks;
-
 mod dsp;
 mod engine;
+pub mod mixer;
 mod scope;
+pub mod tracks;
+pub mod transport;
 
 use app::{AppCommand, AppCommandResult, Application};
 //use devices::DeviceId;
@@ -126,6 +127,51 @@ pub fn run() {
 
     ui.on_toggle(move |playing| {
         e.borrow_mut().send(Cmd::Play(playing));
+    });
+
+    // Tempo
+    let app = application.clone();
+    let weak_ui = ui.as_weak();
+
+    ui.on_tempo_changed(move |bpm| {
+        let mut app = app.borrow_mut();
+
+        let _ = app.execute(AppCommand::SetBpm { bpm: bpm as f64 });
+
+        // Always restore the authoritative value from Application.
+        let current_bpm = app.state().bpm as f32;
+
+        if let Some(ui) = weak_ui.upgrade() {
+            ui.set_tempo(current_bpm);
+        }
+    });
+
+    // Time Signature
+    let app = application.clone();
+    let weak_ui = ui.as_weak();
+
+    ui.on_time_signature_changed(move |numerator, denominator| {
+        let mut app = app.borrow_mut();
+
+        // Convert Slint integers to Rust values safely.
+        let (Ok(numerator), Ok(denominator)) = (u8::try_from(numerator), u8::try_from(denominator))
+        else {
+            return;
+        };
+
+        // Apply the requested time signature.
+        let _ = app.execute(AppCommand::SetTimeSignature {
+            numerator,
+            denominator,
+        });
+
+        // Always synchronize UI with the authoritative Application state.
+        let state = app.state();
+
+        if let Some(ui) = weak_ui.upgrade() {
+            ui.set_time_signature_numerator(state.time_signature_numerator as i32);
+            ui.set_time_signature_denominator(state.time_signature_denominator as i32);
+        }
     });
 
     // Oscillator controls
@@ -402,7 +448,17 @@ pub fn run() {
     });
 
     // Initial UI state
-    update_track_list(&ui, &application.borrow());
+    {
+        let app = application.borrow();
+        let state = app.state();
+
+        ui.set_tempo(app.state().bpm as f32);
+
+        ui.set_time_signature_numerator(state.time_signature_numerator as i32);
+        ui.set_time_signature_denominator(state.time_signature_denominator as i32);
+
+        update_track_list(&ui, &app);
+    }
 
     ui.run().unwrap();
 }
