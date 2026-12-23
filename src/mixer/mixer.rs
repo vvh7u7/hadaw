@@ -8,6 +8,7 @@ const MASTER_GAIN_SMOOTHING_MS: f32 = 20.0;
 const MAX_GAIN: f32 = 2.0;
 
 /// Mixes multiple audio buffers into one output buffer.
+#[derive(Clone)]
 pub struct Mixer {
     channels: Vec<MixerChannel>,
     master_gain: SmoothedValue,
@@ -148,6 +149,37 @@ impl Mixer {
         states: &[TrackMixState],
         output: &mut [f32],
     ) -> Result<(), &'static str> {
+        self.process_with_states_iter(inputs.iter().copied(), states, output)
+    }
+
+    /// Processes a sized iterator of track buffers without requiring the
+    /// caller to allocate a temporary `Vec<&[f32]>` for each audio block.
+    pub fn process_with_states_iter<'a, I>(
+        &mut self,
+        inputs: I,
+        states: &[TrackMixState],
+        output: &mut [f32],
+    ) -> Result<(), &'static str>
+    where
+        I: Iterator<Item = &'a [f32]> + Clone + ExactSizeIterator,
+    {
+        self.process_with_states_interleaved_iter(inputs, states, output, 1)
+    }
+
+    /// Interleaved variant that advances gain smoothers once per frame.
+    pub fn process_with_states_interleaved_iter<'a, I>(
+        &mut self,
+        inputs: I,
+        states: &[TrackMixState],
+        output: &mut [f32],
+        channels: usize,
+    ) -> Result<(), &'static str>
+    where
+        I: Iterator<Item = &'a [f32]> + Clone + ExactSizeIterator,
+    {
+        if channels == 0 || output.len() % channels != 0 {
+            return Err("Interleaved buffer length must be divisible by channel count");
+        }
         if inputs.len() != self.channels.len() {
             return Err("Input count does not match mixer channel count");
         }
@@ -156,7 +188,7 @@ impl Mixer {
             return Err("Track state count does not match mixer channel count");
         }
 
-        if inputs.iter().any(|input| input.len() != output.len()) {
+        if inputs.clone().any(|input| input.len() != output.len()) {
             return Err("Input and output buffer lengths must match");
         }
 
@@ -173,17 +205,27 @@ impl Mixer {
         for ((channel, input), state) in self.channels.iter_mut().zip(inputs).zip(states) {
             let audible = !state.muted && (!has_solo || state.solo);
 
-            for (output_sample, input_sample) in output.iter_mut().zip(input.iter()) {
+            for (output_frame, input_frame) in output
+                .chunks_exact_mut(channels)
+                .zip(input.chunks_exact(channels))
+            {
                 let gain = channel.next_gain();
 
                 if audible {
-                    *output_sample += *input_sample * gain;
+                    for (output_sample, input_sample) in
+                        output_frame.iter_mut().zip(input_frame.iter())
+                    {
+                        *output_sample += *input_sample * gain;
+                    }
                 }
             }
         }
 
-        for sample in output.iter_mut() {
-            *sample *= self.master_gain.next_value();
+        for frame in output.chunks_exact_mut(channels) {
+            let gain = self.master_gain.next_value();
+            for sample in frame {
+                *sample *= gain;
+            }
         }
 
         Ok(())
@@ -242,6 +284,43 @@ mod tests {
         mixer.process(&inputs, &mut output).unwrap();
 
         assert_eq!(output, [0.3, 0.5, 0.2]);
+    }
+
+    #[test]
+    fn interleaved_smoothing_advances_once_per_frame() {
+        let states = [TrackMixState::new(TrackId(1), false, false)];
+        let mut mono = Mixer::new(&[TrackId(1)], 1000.0).unwrap();
+        let mut stereo = Mixer::new(&[TrackId(1)], 1000.0).unwrap();
+        mono.channel_for_track_mut(TrackId(1))
+            .unwrap()
+            .set_gain(0.0)
+            .unwrap();
+        stereo
+            .channel_for_track_mut(TrackId(1))
+            .unwrap()
+            .set_gain(0.0)
+            .unwrap();
+
+        let mono_input = [1.0; 10];
+        let stereo_input = [1.0; 20];
+        let mut mono_out = [0.0; 10];
+        let mut stereo_out = [0.0; 20];
+        mono.process_with_states_iter([mono_input.as_slice()].into_iter(), &states, &mut mono_out)
+            .unwrap();
+        stereo
+            .process_with_states_interleaved_iter(
+                [stereo_input.as_slice()].into_iter(),
+                &states,
+                &mut stereo_out,
+                2,
+            )
+            .unwrap();
+
+        for (mono_frame, stereo_frame) in mono_out.iter().zip(stereo_out.chunks_exact(2)) {
+            assert_eq!(*mono_frame, stereo_frame[0]);
+            assert_eq!(stereo_frame[0], stereo_frame[1]);
+        }
+        assert!(stereo.channel(0).unwrap().is_gain_smoothing());
     }
 
     #[test]

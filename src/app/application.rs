@@ -2,9 +2,18 @@ use crate::core::Project;
 
 use super::commands::{AppCommand, AppCommandResult};
 use super::state::{AppState, DeviceState, TrackState};
-use crate::devices::OscillatorDevice;
+use crate::devices::oscillator::{AMPLITUDE_PARAMETER, FREQUENCY_PARAMETER, WAVEFORM_PARAMETER};
+use crate::devices::poly_synth::*;
+use crate::devices::{OscillatorDevice, ParameterValue, PolySynthDevice};
 use crate::mixer::{Mixer, TrackMixState};
 use crate::tracks::TrackType;
+
+fn float_value(value: Option<ParameterValue>, default: f32) -> f32 {
+    match value {
+        Some(ParameterValue::Float(value)) => value,
+        _ => default,
+    }
+}
 
 pub struct Application {
     project: Project,
@@ -118,6 +127,11 @@ impl Application {
                 Ok(AppCommandResult::TrackGainChanged)
             }
 
+            AppCommand::SetMasterGain { gain } => {
+                self.mixer.set_master_gain(gain)?;
+                Ok(AppCommandResult::MasterGainChanged)
+            }
+
             AppCommand::AddOscillatorToTrack { track_id } => {
                 let track = self
                     .project
@@ -133,6 +147,46 @@ impl Application {
                 self.project.add_device_to_track(track_id, device_id)?;
 
                 Ok(AppCommandResult::DeviceAdded(device_id))
+            }
+
+            AppCommand::AddPolySynthToTrack { track_id } => {
+                let track = self
+                    .project
+                    .get_track(track_id)
+                    .ok_or("Track does not exist")?;
+                if track.track_type != TrackType::Instrument {
+                    return Err("Synth can only be added to instrument tracks");
+                }
+                let device_id = self.project.register_device(PolySynthDevice::new())?;
+                self.project.add_device_to_track(track_id, device_id)?;
+                Ok(AppCommandResult::DeviceAdded(device_id))
+            }
+
+            AppCommand::RemoveDevice { id } => {
+                self.project
+                    .remove_device(id)
+                    .ok_or("Device does not exist")?;
+                Ok(AppCommandResult::DeviceRemoved)
+            }
+
+            AppCommand::SetDeviceParameter {
+                track_id,
+                device_id,
+                parameter_id,
+                value,
+            } => {
+                let track = self
+                    .project
+                    .get_track(track_id)
+                    .ok_or("Track does not exist")?;
+                if !track.devices.contains(&device_id) {
+                    return Err("Device is not assigned to track");
+                }
+                self.project
+                    .get_device_mut(device_id)
+                    .ok_or("Device does not exist")?
+                    .set_parameter(parameter_id, value)?;
+                Ok(AppCommandResult::DeviceParameterChanged)
             }
 
             AppCommand::SetTrackMuted { id, muted } => {
@@ -197,12 +251,31 @@ impl Application {
                     .devices
                     .iter()
                     .filter_map(|device_id| {
-                        self.project
-                            .get_device(*device_id)
-                            .map(|device| DeviceState {
+                        self.project.get_device(*device_id).map(|device| {
+                            let value = |id| device.get_parameter(id);
+                            DeviceState {
                                 id: device_id.0,
                                 name: device.info().name.clone(),
-                            })
+                                kind: format!("{:?}", device.info().kind),
+                                is_poly_synth: device.info().name == "Poly Synth",
+                                waveform: match value(if device.info().name == "Poly Synth" {
+                                    SYNTH_WAVEFORM
+                                } else {
+                                    WAVEFORM_PARAMETER
+                                }) {
+                                    Some(ParameterValue::Choice(v)) => v as i32,
+                                    _ => 0,
+                                },
+                                frequency: float_value(value(FREQUENCY_PARAMETER), 440.0),
+                                amplitude: float_value(value(AMPLITUDE_PARAMETER), 0.2),
+                                transpose: float_value(value(SYNTH_TRANSPOSE), 0.0),
+                                volume: float_value(value(SYNTH_VOLUME), 0.2),
+                                attack: float_value(value(SYNTH_ATTACK), 0.01),
+                                decay: float_value(value(SYNTH_DECAY), 0.12),
+                                sustain: float_value(value(SYNTH_SUSTAIN), 0.7),
+                                release: float_value(value(SYNTH_RELEASE), 0.25),
+                            }
+                        })
                     })
                     .collect::<Vec<_>>();
 
@@ -212,6 +285,11 @@ impl Application {
                     track_type: track.track_type,
                     device_count: devices.len(),
                     devices,
+                    gain: self
+                        .mixer
+                        .channel_for_track(track.id)
+                        .map(|channel| channel.gain())
+                        .unwrap_or(1.0),
                     height: track.height,
                     muted: track.muted,
                     solo: track.solo,
@@ -225,6 +303,7 @@ impl Application {
             self.project.settings.bpm,
             self.project.settings.time_signature.numerator,
             self.project.settings.time_signature.denominator,
+            self.mixer.master_gain(),
             tracks,
         )
     }
@@ -361,6 +440,100 @@ mod tests {
         let device = app.project.get_device(device_id).unwrap();
 
         assert_eq!(device.info().name, "Oscillator");
+    }
+
+    #[test]
+    fn application_can_add_and_remove_poly_synth() {
+        let mut app = Application::new("Test Project");
+        let track_id = app.project.add_track("Instrument", TrackType::Instrument);
+        let device_id = match app
+            .execute(AppCommand::AddPolySynthToTrack { track_id })
+            .unwrap()
+        {
+            AppCommandResult::DeviceAdded(id) => id,
+            other => panic!("Unexpected result: {other:?}"),
+        };
+        assert_eq!(app.project.devices().len(), 1);
+        assert!(app.state().tracks[0].devices[0].is_poly_synth);
+
+        assert_eq!(
+            app.execute(AppCommand::RemoveDevice { id: device_id }),
+            Ok(AppCommandResult::DeviceRemoved)
+        );
+        assert!(app.project.devices().is_empty());
+        assert!(app.project.get_track(track_id).unwrap().devices.is_empty());
+    }
+
+    #[test]
+    fn application_updates_poly_synth_parameter() {
+        let mut app = Application::new("Test Project");
+        let track_id = app.project.add_track("Instrument", TrackType::Instrument);
+        let device_id = match app
+            .execute(AppCommand::AddPolySynthToTrack { track_id })
+            .unwrap()
+        {
+            AppCommandResult::DeviceAdded(id) => id,
+            _ => panic!("Unexpected result"),
+        };
+        app.execute(AppCommand::SetDeviceParameter {
+            track_id,
+            device_id,
+            parameter_id: SYNTH_VOLUME,
+            value: ParameterValue::Float(0.65),
+        })
+        .unwrap();
+        assert_eq!(app.state().tracks[0].devices[0].volume, 0.65);
+    }
+
+    #[test]
+    fn application_state_keeps_device_order_and_oscillator_values() {
+        let mut app = Application::new("Test Project");
+        let track_id = app.project.add_track("Instrument", TrackType::Instrument);
+        let oscillator_id = match app
+            .execute(AppCommand::AddOscillatorToTrack { track_id })
+            .unwrap()
+        {
+            AppCommandResult::DeviceAdded(id) => id,
+            _ => panic!("Unexpected result"),
+        };
+        app.execute(AppCommand::SetDeviceParameter {
+            track_id,
+            device_id: oscillator_id,
+            parameter_id: FREQUENCY_PARAMETER,
+            value: ParameterValue::Float(880.0),
+        })
+        .unwrap();
+        app.execute(AppCommand::SetDeviceParameter {
+            track_id,
+            device_id: oscillator_id,
+            parameter_id: AMPLITUDE_PARAMETER,
+            value: ParameterValue::Float(0.65),
+        })
+        .unwrap();
+        let synth_id = match app
+            .execute(AppCommand::AddPolySynthToTrack { track_id })
+            .unwrap()
+        {
+            AppCommandResult::DeviceAdded(id) => id,
+            _ => panic!("Unexpected result"),
+        };
+
+        let devices = &app.state().tracks[0].devices;
+        assert_eq!(devices[0].id, oscillator_id.0);
+        assert_eq!(devices[0].frequency, 880.0);
+        assert_eq!(devices[0].amplitude, 0.65);
+        assert_eq!(devices[1].id, synth_id.0);
+    }
+
+    #[test]
+    fn removing_track_removes_unshared_devices() {
+        let mut app = Application::new("Test Project");
+        let track_id = app.project.add_track("Instrument", TrackType::Instrument);
+        app.execute(AppCommand::AddPolySynthToTrack { track_id })
+            .unwrap();
+        app.execute(AppCommand::RemoveTrack { id: track_id })
+            .unwrap();
+        assert!(app.project.devices().is_empty());
     }
 
     #[test]
@@ -559,6 +732,18 @@ mod tests {
 
         assert_eq!(result, Ok(AppCommandResult::TrackGainChanged));
         assert_eq!(app.mixer().channel_for_track(id).unwrap().gain(), 0.5);
+    }
+
+    #[test]
+    fn application_can_change_master_gain() {
+        let mut app = Application::new("Test Project");
+
+        assert_eq!(
+            app.execute(AppCommand::SetMasterGain { gain: 0.5 }),
+            Ok(AppCommandResult::MasterGainChanged)
+        );
+        assert_eq!(app.mixer().master_gain(), 0.5);
+        assert_eq!(app.state().master_gain, 0.5);
     }
 
     #[test]

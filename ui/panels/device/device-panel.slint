@@ -1,11 +1,13 @@
-import { Button, Slider, ComboBox, ListView, LineEdit } from "std-widgets.slint";
-import { Oscilloscope } from "../../oscilloscope.slint";
+import { Button, ListView, LineEdit } from "std-widgets.slint";
 import { DeviceView } from "../../models.slint";
+import { DeviceEditor } from "device-editor.slint";
 
 export component DevicePanel inherits Rectangle {
     callback rename-track(string);
-    callback add-oscillator();
-
+    callback remove-device(string);
+    callback select-device(string);
+    callback synth-parameter-changed(int, float);
+    callback note-event(int, bool);
     callback frequency-changed(float);
     callback amplitude-changed(float);
     callback waveform-changed(string);
@@ -14,11 +16,20 @@ export component DevicePanel inherits Rectangle {
     in property <string> selected-track-name: "";
     in property <string> selected-track-type: "";
     in property <[DeviceView]> selected-track-devices: [];
-
+    in property <string> selected-device-id: "";
+    in property <string> selected-device-name: "";
+    in property <bool> selected-device-is-oscillator: false;
+    in property <bool> selected-device-is-poly-synth: false;
+    in property <int> selected-device-waveform: 0;
+    in property <float> selected-device-frequency: 440;
+    in property <float> selected-device-amplitude: 0.2;
+    in property <float> selected-device-transpose: 0;
+    in property <float> selected-device-volume: 0.2;
+    in property <float> selected-device-attack: 0.01;
+    in property <float> selected-device-decay: 0.12;
+    in property <float> selected-device-sustain: 0.7;
+    in property <float> selected-device-release: 0.25;
     in-out property <string> rename-text: "";
-    in-out property <float> frequency: 440;
-    in-out property <float> amplitude: 0.2;
-
     in property <[float]> scope-samples: [];
 
     background: #20232b;
@@ -27,125 +38,76 @@ export component DevicePanel inherits Rectangle {
         padding: 12px;
         spacing: 9px;
 
-        // Selected track header and rename controls
         HorizontalLayout {
             spacing: 8px;
 
             Text {
-                text: root.selected-track-id == ""
-                    ? "DEVICE WORKSPACE"
-                    : root.selected-track-name;
+                text: root.selected-track-id == "" ? "INSPECTOR" : root.selected-track-name;
                 color: #ffffff;
                 font-size: 14px;
                 font-weight: 700;
                 vertical-alignment: center;
             }
-
             Text {
-                text: root.selected-track-id == ""
-                    ? "Select a track to inspect its devices"
-                    : root.selected-track-type;
+                text: root.selected-track-id == "" ? "Select a track in the Arranger" : root.selected-track-type;
                 color: #9299a8;
                 font-size: 10px;
                 vertical-alignment: center;
             }
-
             HorizontalLayout { horizontal-stretch: 1; }
-
             if root.selected-track-id != "": LineEdit {
                 width: 170px;
                 text <=> root.rename-text;
                 placeholder-text: "Track name";
-                accepted(text) => {
-                    root.rename-track(text);
-                }
+                accepted(text) => { root.rename-track(text); }
             }
-
             if root.selected-track-id != "": Button {
                 text: "Rename";
-                clicked => {
-                    root.rename-track(root.rename-text);
-                }
+                clicked => { root.rename-track(root.rename-text); }
             }
         }
 
-        Rectangle {
-            height: 1px;
-            background: #3a3f4a;
-        }
+        Rectangle { height: 1px; background: #3a3f4a; }
 
         HorizontalLayout {
             spacing: 12px;
             vertical-stretch: 1;
 
-            // DEVICE CHAIN
             Rectangle {
-                width: 48%;
+                width: 250px;
                 background: #17191f;
                 border-radius: 6px;
-
                 VerticalLayout {
                     padding: 10px;
                     spacing: 8px;
-
-                    HorizontalLayout {
-                        Text {
-                            text: "DEVICE CHAIN";
-                            color: #9299a8;
-                            font-size: 10px;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                        }
-
-                        HorizontalLayout { horizontal-stretch: 1; }
-
-                        if root.selected-track-type == "Instrument": Button {
-                            text: "+ Oscillator";
-                            clicked => {
-                                root.add-oscillator();
-                            }
-                        }
-                    }
-
+                    Text { text: "DEVICE CHAIN"; color: #9299a8; font-size: 10px; font-weight: 700; }
                     if root.selected-track-id == "": Text {
-                        text: "Select a track to view its device chain.";
-                        color: #777f8e;
-                        font-size: 11px;
-                    }
-
-                    if root.selected-track-type == "Audio": Text {
-                        text: "Audio track · instrument devices are not available here.";
+                        text: "Select a track to inspect its chain.";
                         color: #777f8e;
                         font-size: 10px;
                     }
-
+                    if root.selected-track-id != "" && root.selected-track-devices.length == 0: Text {
+                        text: "No devices. Add one from the Browser.";
+                        color: #777f8e;
+                        font-size: 10px;
+                    }
                     ListView {
                         vertical-stretch: 1;
-
                         for device in root.selected-track-devices: Rectangle {
                             width: parent.width;
                             height: 38px;
-                            background: #2b303a;
+                            background: device.id == root.selected-device-id ? #39465b : #2b303a;
                             border-radius: 4px;
-
+                            TouchArea { clicked => { root.select-device(device.id); } }
                             HorizontalLayout {
+                                width: parent.width;
                                 padding: 8px;
                                 spacing: 8px;
-
-                                Text {
-                                    text: device.name;
-                                    color: #ffffff;
-                                    font-size: 11px;
-                                    vertical-alignment: center;
-                                }
-
+                                Text { text: device.name; color: #ffffff; font-size: 11px; vertical-alignment: center; }
                                 HorizontalLayout { horizontal-stretch: 1; }
-
-                                Text {
-                                    text: "#" + device.id;
-                                    color: #9299a8;
-                                    font-size: 10px;
-                                    vertical-alignment: center;
+                                Button {
+                                    text: "×";
+                                    clicked => { root.remove-device(device.id); }
                                 }
                             }
                         }
@@ -153,92 +115,29 @@ export component DevicePanel inherits Rectangle {
                 }
             }
 
-            // TEMPORARY LEGACY ENGINE DEMO
-            Rectangle {
+            DeviceEditor {
                 horizontal-stretch: 1;
-                background: #17191f;
-                border-radius: 6px;
-
-                VerticalLayout {
-                    padding: 10px;
-                    spacing: 7px;
-
-                    Text {
-                        text: "ENGINE TEST · LEGACY OSCILLATOR";
-                        color: #9299a8;
-                        font-size: 10px;
-                        font-weight: 700;
-                    }
-
-                    HorizontalLayout {
-                        spacing: 10px;
-                        vertical-stretch: 1;
-
-                        Rectangle {
-                            width: 42%;
-                            background: #20232b;
-                            border-radius: 4px;
-
-                            Oscilloscope {
-                                samples: root.scope-samples;
-                                width: 100%;
-                                height: 100%;
-                            }
-                        }
-
-                        VerticalLayout {
-                            spacing: 5px;
-
-                            Text {
-                                text: "Waveform";
-                                color: #9299a8;
-                                font-size: 10px;
-                            }
-
-                            ComboBox {
-                                model: ["Sine", "Square", "Saw", "Triangle"];
-                                selected(value) => {
-                                    root.waveform-changed(value);
-                                }
-                            }
-
-                            Text {
-                                text: "Frequency";
-                                color: #9299a8;
-                                font-size: 10px;
-                            }
-
-                            Slider {
-                                minimum: 20;
-                                maximum: 2000;
-                                value: root.frequency;
-
-                                changed => {
-                                    root.frequency = self.value;
-                                    root.frequency-changed(self.value);
-                                }
-                            }
-
-                            Text {
-                                text: "Amplitude";
-                                color: #9299a8;
-                                font-size: 10px;
-                            }
-
-                            Slider {
-                                minimum: 0;
-                                maximum: 1;
-                                value: root.amplitude;
-
-                                changed => {
-                                    root.amplitude = self.value;
-                                    root.amplitude-changed(self.value);
-                                }
-                            }
-                        }
-                    }
-                }
+                device-id: root.selected-device-id;
+                device-name: root.selected-device-name;
+                is-oscillator: root.selected-device-is-oscillator;
+                is-poly-synth: root.selected-device-is-poly-synth;
+                waveform: root.selected-device-waveform;
+                frequency: root.selected-device-frequency;
+                amplitude: root.selected-device-amplitude;
+                transpose: root.selected-device-transpose;
+                volume: root.selected-device-volume;
+                attack: root.selected-device-attack;
+                decay: root.selected-device-decay;
+                sustain: root.selected-device-sustain;
+                release: root.selected-device-release;
+                scope-samples: root.scope-samples;
+                parameter-changed(id, value) => { root.synth-parameter-changed(id, value); }
+                frequency-changed(value) => { root.frequency-changed(value); }
+                amplitude-changed(value) => { root.amplitude-changed(value); }
+                waveform-changed(value) => { root.waveform-changed(value); }
+                note-event(note, pressed) => { root.note-event(note, pressed); }
             }
+
         }
     }
 }

@@ -3,10 +3,13 @@ import { TransportBar } from "transport/transport-bar.slint";
 
 export component TransportArea inherits Rectangle {
     callback toggle(bool);
+    callback stop();
+    callback master-gain-changed(float);
     callback tempo-changed(float);
     callback time-signature-changed(int, int);
 
     in property <bool> is-playing: false;
+    in property <float> master-gain: 1;
     in property <float> tempo: 120;
     in property <int> time-signature-numerator: 4;
     in property <int> time-signature-denominator: 4;
@@ -70,6 +73,7 @@ export component TransportArea inherits Rectangle {
         y: (root.height - self.height) / 2;
 
         is-playing: root.is-playing;
+        master-gain: root.master-gain;
         tempo: root.tempo;
         time-signature-numerator: root.time-signature-numerator;
         time-signature-denominator: root.time-signature-denominator;
@@ -77,6 +81,9 @@ export component TransportArea inherits Rectangle {
         toggle(value) => {
             root.toggle(value);
         }
+
+        stop => { root.stop(); }
+        master-gain-changed(value) => { root.master-gain-changed(value); }
 
         tempo-changed(value) => {
             root.tempo-changed(value);

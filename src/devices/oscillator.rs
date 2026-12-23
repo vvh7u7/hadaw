@@ -10,6 +10,7 @@ pub const AMPLITUDE_PARAMETER: ParameterId = ParameterId(2);
 pub const WAVEFORM_PARAMETER: ParameterId = ParameterId(3);
 
 /// Built-in oscillator instrument.
+#[derive(Clone)]
 pub struct OscillatorDevice {
     info: DeviceInfo,
     oscillator: Oscillator,
@@ -145,6 +146,10 @@ impl Device for OscillatorDevice {
         }
 
         Ok(())
+    }
+
+    fn clone_box(&self) -> Option<Box<dyn Device>> {
+        Some(Box::new(self.clone()))
     }
 }
 

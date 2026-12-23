@@ -12,6 +12,7 @@ pub enum Waveform {
     Triangle,
 }
 
+#[derive(Clone)]
 pub struct Oscillator {
     frequency: SmoothedValue,
     sample_rate: f32,

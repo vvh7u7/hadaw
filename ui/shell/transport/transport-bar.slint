@@ -1,13 +1,17 @@
 import { PositionDisplay } from "position-display.slint";
+import { Slider } from "std-widgets.slint";
 import { TempoControl } from "tempo-control.slint";
 import { TimeSignatureControl } from "time-signature-control.slint";
 
 export component TransportBar inherits Rectangle {
     callback toggle(bool);
+    callback stop();
+    callback master-gain-changed(float);
     callback tempo-changed(float);
     callback time-signature-changed(int, int);
 
     in property <bool> is-playing: false;
+    in property <float> master-gain: 1;
     in property <float> tempo: 120;
     in property <int> time-signature-numerator: 4;
     in property <int> time-signature-denominator: 4;
@@ -26,6 +30,8 @@ export component TransportBar inherits Rectangle {
         TouchArea {
             width: 28px;
             height: 36px;
+
+            clicked => { root.stop(); }
 
             Text {
                 text: "■";
@@ -124,6 +130,15 @@ export component TransportBar inherits Rectangle {
             time-signature-changed(numerator, denominator) => {
                 root.time-signature-changed(numerator, denominator);
             }
+        }
+
+        Text { text: "Master"; color: #9299a8; font-size: 10px; vertical-alignment: center; }
+        Slider {
+            width: 74px;
+            minimum: 0;
+            maximum: 1;
+            value: root.master-gain;
+            changed(value) => { root.master-gain-changed(value); }
         }
     }
 }

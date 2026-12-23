@@ -5,6 +5,7 @@ const GAIN_SMOOTHING_MS: f32 = 20.0;
 const MAX_GAIN: f32 = 2.0;
 
 /// Audio parameters for one project track.
+#[derive(Clone)]
 pub struct MixerChannel {
     track_id: TrackId,
     gain: SmoothedValue,
