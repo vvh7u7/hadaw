@@ -2,6 +2,7 @@ use crate::dsp::smoothed_value::SmoothedValue;
 use crate::tracks::TrackId;
 
 use super::channel::MixerChannel;
+use super::mix_state::TrackMixState;
 
 const MASTER_GAIN_SMOOTHING_MS: f32 = 20.0;
 const MAX_GAIN: f32 = 2.0;
@@ -128,6 +129,56 @@ impl Mixer {
             for (output_sample, input_sample) in output.iter_mut().zip(input.iter()) {
                 let gain = channel.next_gain();
                 *output_sample += *input_sample * gain;
+            }
+        }
+
+        for sample in output.iter_mut() {
+            *sample *= self.master_gain.next_value();
+        }
+
+        Ok(())
+    }
+
+    /// Processes audio using the current mute and solo states.
+    ///
+    /// The states must match mixer channels in both count and order.
+    pub fn process_with_states(
+        &mut self,
+        inputs: &[&[f32]],
+        states: &[TrackMixState],
+        output: &mut [f32],
+    ) -> Result<(), &'static str> {
+        if inputs.len() != self.channels.len() {
+            return Err("Input count does not match mixer channel count");
+        }
+
+        if states.len() != self.channels.len() {
+            return Err("Track state count does not match mixer channel count");
+        }
+
+        if inputs.iter().any(|input| input.len() != output.len()) {
+            return Err("Input and output buffer lengths must match");
+        }
+
+        for (channel, state) in self.channels.iter().zip(states) {
+            if channel.track_id() != state.track_id {
+                return Err("Track state order does not match mixer channels");
+            }
+        }
+
+        let has_solo = states.iter().any(|state| state.solo);
+
+        output.fill(0.0);
+
+        for ((channel, input), state) in self.channels.iter_mut().zip(inputs).zip(states) {
+            let audible = !state.muted && (!has_solo || state.solo);
+
+            for (output_sample, input_sample) in output.iter_mut().zip(input.iter()) {
+                let gain = channel.next_gain();
+
+                if audible {
+                    *output_sample += *input_sample * gain;
+                }
             }
         }
 
@@ -376,5 +427,91 @@ mod tests {
         mixer.sync_tracks(&[]).unwrap();
 
         assert_eq!(mixer.channel_count(), 0);
+    }
+
+    #[test]
+    fn muted_track_does_not_contribute_to_output() {
+        let mut mixer = Mixer::new(&[TrackId(1), TrackId(2)], 48_000.0).unwrap();
+
+        let input_a = [0.5; 4];
+        let input_b = [0.3; 4];
+        let inputs: [&[f32]; 2] = [&input_a, &input_b];
+
+        let states = [
+            TrackMixState::new(TrackId(1), true, false),
+            TrackMixState::new(TrackId(2), false, false),
+        ];
+
+        let mut output = [0.0; 4];
+
+        mixer
+            .process_with_states(&inputs, &states, &mut output)
+            .unwrap();
+
+        assert_eq!(output, [0.3; 4]);
+    }
+
+    #[test]
+    fn solo_track_silences_non_solo_tracks() {
+        let mut mixer = Mixer::new(&[TrackId(1), TrackId(2)], 48_000.0).unwrap();
+
+        let input_a = [0.5; 4];
+        let input_b = [0.3; 4];
+        let inputs: [&[f32]; 2] = [&input_a, &input_b];
+
+        let states = [
+            TrackMixState::new(TrackId(1), false, true),
+            TrackMixState::new(TrackId(2), false, false),
+        ];
+
+        let mut output = [0.0; 4];
+
+        mixer
+            .process_with_states(&inputs, &states, &mut output)
+            .unwrap();
+
+        assert_eq!(output, [0.5; 4]);
+    }
+
+    #[test]
+    fn muted_solo_track_remains_silent() {
+        let mut mixer = Mixer::new(&[TrackId(1), TrackId(2)], 48_000.0).unwrap();
+
+        let input_a = [0.5; 4];
+        let input_b = [0.3; 4];
+        let inputs: [&[f32]; 2] = [&input_a, &input_b];
+
+        let states = [
+            TrackMixState::new(TrackId(1), true, true),
+            TrackMixState::new(TrackId(2), false, false),
+        ];
+
+        let mut output = [0.0; 4];
+
+        mixer
+            .process_with_states(&inputs, &states, &mut output)
+            .unwrap();
+
+        assert_eq!(output, [0.0; 4]);
+    }
+
+    #[test]
+    fn rejects_track_states_in_wrong_order() {
+        let mut mixer = Mixer::new(&[TrackId(1), TrackId(2)], 48_000.0).unwrap();
+
+        let input = [0.5; 4];
+        let inputs: [&[f32]; 2] = [&input, &input];
+
+        let states = [
+            TrackMixState::new(TrackId(2), false, false),
+            TrackMixState::new(TrackId(1), false, false),
+        ];
+
+        let mut output = [0.0; 4];
+
+        assert_eq!(
+            mixer.process_with_states(&inputs, &states, &mut output),
+            Err("Track state order does not match mixer channels")
+        );
     }
 }

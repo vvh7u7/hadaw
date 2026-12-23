@@ -3,7 +3,7 @@ use crate::core::Project;
 use super::commands::{AppCommand, AppCommandResult};
 use super::state::{AppState, DeviceState, TrackState};
 use crate::devices::OscillatorDevice;
-use crate::mixer::Mixer;
+use crate::mixer::{Mixer, TrackMixState};
 use crate::tracks::TrackType;
 
 pub struct Application {
@@ -34,6 +34,15 @@ impl Application {
         let track_ids: Vec<_> = self.project.tracks().iter().map(|track| track.id).collect();
 
         self.mixer.sync_tracks(&track_ids)
+    }
+
+    /// Returns mute/solo states in the same order as mixer channels.
+    pub fn track_mix_states(&self) -> Vec<TrackMixState> {
+        self.project
+            .tracks()
+            .iter()
+            .map(|track| TrackMixState::new(track.id, track.muted, track.solo))
+            .collect()
     }
 
     pub fn execute(&mut self, command: AppCommand) -> Result<AppCommandResult, &'static str> {
@@ -591,5 +600,90 @@ mod tests {
             .unwrap();
 
         assert_eq!(app.mixer().channel_for_track(id).unwrap().gain(), 2.0);
+    }
+
+    #[test]
+    fn track_mix_states_reflect_project_track_states() {
+        let mut app = Application::new("Test Project");
+
+        let first = match app
+            .execute(AppCommand::AddTrack {
+                name: "Track 1".into(),
+                track_type: TrackType::Instrument,
+            })
+            .unwrap()
+        {
+            AppCommandResult::TrackCreated(id) => id,
+            _ => panic!("Unexpected command result"),
+        };
+
+        let second = match app
+            .execute(AppCommand::AddTrack {
+                name: "Track 2".into(),
+                track_type: TrackType::Audio,
+            })
+            .unwrap()
+        {
+            AppCommandResult::TrackCreated(id) => id,
+            _ => panic!("Unexpected command result"),
+        };
+
+        app.execute(AppCommand::SetTrackMuted {
+            id: first,
+            muted: true,
+        })
+        .unwrap();
+
+        app.execute(AppCommand::SetTrackSolo {
+            id: second,
+            solo: true,
+        })
+        .unwrap();
+
+        let states = app.track_mix_states();
+
+        assert_eq!(states.len(), 2);
+
+        assert_eq!(states[0].track_id, first);
+        assert!(states[0].muted);
+        assert!(!states[0].solo);
+
+        assert_eq!(states[1].track_id, second);
+        assert!(!states[1].muted);
+        assert!(states[1].solo);
+    }
+
+    #[test]
+    fn track_mix_states_follow_project_track_order() {
+        let mut app = Application::new("Test Project");
+
+        let first = app
+            .execute(AppCommand::AddTrack {
+                name: "Track 1".into(),
+                track_type: TrackType::Instrument,
+            })
+            .unwrap();
+
+        let second = app
+            .execute(AppCommand::AddTrack {
+                name: "Track 2".into(),
+                track_type: TrackType::Audio,
+            })
+            .unwrap();
+
+        let first_id = match first {
+            AppCommandResult::TrackCreated(id) => id,
+            _ => panic!("Unexpected command result"),
+        };
+
+        let second_id = match second {
+            AppCommandResult::TrackCreated(id) => id,
+            _ => panic!("Unexpected command result"),
+        };
+
+        let states = app.track_mix_states();
+
+        assert_eq!(states[0].track_id, first_id);
+        assert_eq!(states[1].track_id, second_id);
     }
 }
