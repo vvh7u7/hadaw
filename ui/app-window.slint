@@ -9,6 +9,7 @@ export component MainWindow inherits Window {
     // Existing application callbacks. Keep these stable while the UI is reorganized.
     callback toggle(bool);
     callback stop();
+    callback retry-audio();
     callback master-gain-changed(float);
     callback frequency-changed(float);
     callback amplitude-changed(float);
@@ -56,10 +57,14 @@ export component MainWindow inherits Window {
     in property <float> selected_device_release: 0.25;
     in property <float> tempo: 120;
     in property <float> master-gain: 1;
+    in property <string> dsp-status: "Audio starting";
     in property <int> time-signature-numerator: 4;
     in property <int> time-signature-denominator: 4;
+    in property <int> position-bar: 1;
+    in property <int> position-beat: 1;
+    in property <int> position-tick: 0;
 
-    property <bool> on: false;
+    in-out property <bool> on: false;
     property <length> device-panel-height: 250px;
     property <length> device-panel-drag-start: 250px;
 
@@ -83,9 +88,13 @@ export component MainWindow inherits Window {
 
             is-playing: root.on;
             master-gain: root.master-gain;
+            dsp-status: root.dsp-status;
             tempo: root.tempo;
             time-signature-numerator: root.time-signature-numerator;
             time-signature-denominator: root.time-signature-denominator;
+            position-bar: root.position-bar;
+            position-beat: root.position-beat;
+            position-tick: root.position-tick;
 
 
             project-name: "DEV PROJECT";
@@ -99,6 +108,7 @@ export component MainWindow inherits Window {
                 root.on = false;
                 root.stop();
             }
+            retry-audio => { root.retry-audio(); }
             master-gain-changed(value) => { root.master-gain-changed(value); }
 
             tempo-changed(value) => {

@@ -15,6 +15,9 @@ export component TransportBar inherits Rectangle {
     in property <float> tempo: 120;
     in property <int> time-signature-numerator: 4;
     in property <int> time-signature-denominator: 4;
+    in property <int> position-bar: 1;
+    in property <int> position-beat: 1;
+    in property <int> position-tick: 0;
 
     background: #111318;
     border-radius: 6px;
@@ -87,9 +90,9 @@ export component TransportBar inherits Rectangle {
             height: 36px;
             horizontal-stretch: 0;
 
-            bar: 1;
-            beat: 1;
-            tick: 0;
+            bar: root.position-bar;
+            beat: root.position-beat;
+            tick: root.position-tick;
         }
 
         // DIVIDER

@@ -11,14 +11,37 @@ pub mod transport;
 
 use app::{AppCommand, AppCommandResult, Application};
 use devices::{DeviceId, MidiEvent, ParameterId, ParameterValue};
-use engine::{Cmd, Engine};
+use engine::{CallbackWatch, Cmd, Engine, EngineState};
 use offline::OfflineAudioGraph;
 use slint::{ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::time::Duration;
 use std::{cell::RefCell, rc::Rc};
 use tracks::TrackType;
+use transport::position::MusicalPosition;
 
 slint::include_modules!();
+
+fn slint_position_values(
+    absolute_ticks: u64,
+    time_signature: crate::core::TimeSignature,
+) -> (i32, i32, i32) {
+    let position =
+        MusicalPosition::from_ticks(absolute_ticks, time_signature).unwrap_or(MusicalPosition {
+            bar: 1,
+            beat: 1,
+            tick: 0,
+        });
+    let slint_max = i32::MAX as u64;
+    (
+        position.bar.min(slint_max) as i32,
+        u64::from(position.beat).min(slint_max) as i32,
+        u64::from(position.tick).min(slint_max) as i32,
+    )
+}
+
+fn ui_transport_is_playing(state: EngineState, callback_playing: bool) -> bool {
+    state == EngineState::Running && callback_playing
+}
 
 fn update_track_list(ui: &MainWindow, app: &Application) {
     let state = app.state();
@@ -152,13 +175,31 @@ fn set_selected_device_view(ui: &MainWindow, device: Option<&DeviceView>) {
     ui.set_selected_device_release(device.release);
 }
 
-fn queue_graph(engine: &Rc<RefCell<Engine>>, app: &Application) -> Result<(), &'static str> {
+fn send_engine_command(engine: &Rc<RefCell<Engine>>, command: Cmd, description: &str) -> bool {
+    match engine.borrow_mut().send(command) {
+        Ok(()) => true,
+        Err(_) => {
+            eprintln!("Audio command was not queued: {description}");
+            false
+        }
+    }
+}
+
+fn queue_graph(engine: &Rc<RefCell<Engine>>, app: &Application) {
+    engine.borrow().mark_runtime_dirty();
     let spec = engine.borrow().process_spec();
-    let graph = OfflineAudioGraph::new(app.project(), app.mixer().clone(), spec)?;
-    engine
-        .borrow_mut()
-        .send(Cmd::InstallGraph(Box::new(graph)))
-        .map_err(|_| "Audio command queue is full")
+    match OfflineAudioGraph::new(app.project(), app.mixer().clone(), spec) {
+        Ok(graph) => {
+            send_engine_command(
+                engine,
+                Cmd::InstallGraph(Box::new(graph)),
+                "install runtime graph",
+            );
+        }
+        Err(error) => {
+            eprintln!("Could not build runtime graph: {error}");
+        }
+    }
 }
 
 fn update_mix_state(engine: &Rc<RefCell<Engine>>, app: &Application, track_id: u64) {
@@ -168,9 +209,11 @@ fn update_mix_state(engine: &Rc<RefCell<Engine>>, app: &Application, track_id: u
         .iter()
         .find(|track| track.id.0 == track_id)
     {
-        let _ = engine
-            .borrow_mut()
-            .send(Cmd::SetTrackMixState(track.id, track.muted, track.solo));
+        send_engine_command(
+            engine,
+            Cmd::SetTrackMixState(track.id, track.muted, track.solo),
+            "track mute/solo",
+        );
     }
 }
 
@@ -191,12 +234,16 @@ fn apply_device_parameter(
         })
         .is_ok()
     {
-        let _ = engine.borrow_mut().send(Cmd::SetDeviceParameter(
-            tracks::TrackId(track_id),
-            DeviceId(device_id),
-            parameter_id,
-            value,
-        ));
+        send_engine_command(
+            engine,
+            Cmd::SetDeviceParameter(
+                tracks::TrackId(track_id),
+                DeviceId(device_id),
+                parameter_id,
+                value,
+            ),
+            "device parameter",
+        );
     }
 }
 
@@ -205,15 +252,24 @@ pub fn run() {
 
     let application = Rc::new(RefCell::new(Application::new("Project 01")));
     let initial_application = application.clone();
+    let timer_application = application.clone();
+    let initial_bpm = application.borrow().state().bpm;
     let engine = Rc::new(RefCell::new(
-        Engine::start_with_graph(move |spec| {
-            let app = initial_application.borrow();
-            OfflineAudioGraph::new(app.project(), app.mixer().clone(), spec)
-        })
-        .expect("audio init"),
+        match Engine::start_with_graph(
+            move |spec| {
+                let app = initial_application.borrow();
+                OfflineAudioGraph::new(app.project(), app.mixer().clone(), spec)
+            },
+            initial_bpm,
+        ) {
+            Ok(engine) => engine,
+            Err(error) => Engine::unavailable(error),
+        },
     ));
 
     let timer = Timer::default();
+    let mut callback_watch = CallbackWatch::default();
+    let mut graph_retry_blocked_generation = None;
 
     // Oscilloscope update
     let weak_ui = ui.as_weak();
@@ -225,6 +281,65 @@ pub fn run() {
         };
 
         scope_engine.borrow_mut().reclaim_retired();
+
+        let callback_count = scope_engine.borrow().callback_count();
+        let backend_failed = scope_engine.borrow().backend_failed();
+        let backend_responsive = callback_watch.is_responsive(callback_count, backend_failed);
+        if scope_engine.borrow().state() == EngineState::Running && !backend_responsive {
+            scope_engine.borrow().mark_runtime_failed();
+        }
+        let (audio_state, audio_error, position_ticks, transport_playing) = {
+            let engine = scope_engine.borrow();
+            (
+                engine.state(),
+                engine.error_message().map(str::to_owned),
+                engine.transport_position_ticks(),
+                engine.transport_is_playing(),
+            )
+        };
+        ui.set_on(ui_transport_is_playing(audio_state, transport_playing));
+        ui.set_dsp_status(match audio_state {
+            EngineState::Starting => SharedString::from("Audio starting"),
+            EngineState::Running => SharedString::from("Audio available"),
+            EngineState::Failed => SharedString::from(format!(
+                "Audio unavailable: {}",
+                audio_error.as_deref().unwrap_or("backend stopped")
+            )),
+            EngineState::ShuttingDown => SharedString::from("Audio stopping"),
+            EngineState::Stopped => SharedString::from("Audio stopped"),
+        });
+        let time_signature = timer_application.borrow().project().settings.time_signature;
+        let (bar, beat, tick) = slint_position_values(position_ticks, time_signature);
+        ui.set_position_bar(bar);
+        ui.set_position_beat(beat);
+        ui.set_position_tick(tick);
+        if backend_responsive {
+            let runtime_dirty = scope_engine.borrow().runtime_dirty();
+            let generation = scope_engine.borrow().runtime_generation();
+            if runtime_dirty && graph_retry_blocked_generation != Some(generation) {
+                let app = timer_application.borrow();
+                let spec = scope_engine.borrow().process_spec();
+                match OfflineAudioGraph::new(app.project(), app.mixer().clone(), spec) {
+                    Ok(graph) => {
+                        if send_engine_command(
+                            &scope_engine,
+                            Cmd::InstallGraph(Box::new(graph)),
+                            "retry runtime graph installation",
+                        ) {
+                            graph_retry_blocked_generation = None;
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("Runtime graph recovery stopped: {error}");
+                        graph_retry_blocked_generation = Some(generation);
+                    }
+                }
+            }
+
+            if let Some(playing) = scope_engine.borrow().pending_play() {
+                send_engine_command(&scope_engine, Cmd::Play(playing), "retry transport state");
+            }
+        }
 
         let mut buffer = [0.0_f32; 2048];
 
@@ -239,16 +354,33 @@ pub fn run() {
         ui.set_scope_samples(ModelRc::from(Rc::new(VecModel::from(points))));
     });
 
+    let retry_engine = engine.clone();
+    let retry_application = application.clone();
+    ui.on_retry_audio(move || {
+        let app = retry_application.clone();
+        let initial_bpm = app.borrow().state().bpm;
+        let replacement = Engine::start_with_graph(
+            move |spec| {
+                let app = app.borrow();
+                OfflineAudioGraph::new(app.project(), app.mixer().clone(), spec)
+            },
+            initial_bpm,
+        )
+        .unwrap_or_else(Engine::unavailable);
+        let old = std::mem::replace(&mut *retry_engine.borrow_mut(), replacement);
+        drop(old);
+    });
+
     // Transport
     let e = engine.clone();
 
     ui.on_toggle(move |playing| {
-        let _ = e.borrow_mut().send(Cmd::Play(playing));
+        send_engine_command(&e, Cmd::Play(playing), "play state");
     });
 
     let e = engine.clone();
     ui.on_stop(move || {
-        let _ = e.borrow_mut().send(Cmd::Stop);
+        send_engine_command(&e, Cmd::Stop, "stop transport");
     });
 
     let app = application.clone();
@@ -258,7 +390,7 @@ pub fn run() {
         let mut app = app.borrow_mut();
         if app.execute(AppCommand::SetMasterGain { gain }).is_ok() {
             let actual_gain = app.mixer().master_gain();
-            let _ = e.borrow_mut().send(Cmd::SetMasterGain(actual_gain));
+            send_engine_command(&e, Cmd::SetMasterGain(actual_gain), "master gain");
             if let Some(ui) = weak_ui.upgrade() {
                 ui.set_master_gain(actual_gain);
             }
@@ -267,18 +399,22 @@ pub fn run() {
 
     // Tempo
     let app = application.clone();
+    let e = engine.clone();
     let weak_ui = ui.as_weak();
 
     ui.on_tempo_changed(move |bpm| {
         let mut app = app.borrow_mut();
 
-        let _ = app.execute(AppCommand::SetBpm { bpm: bpm as f64 });
+        let accepted = app.execute(AppCommand::SetBpm { bpm: bpm as f64 }).is_ok();
 
         // Always restore the authoritative value from Application.
-        let current_bpm = app.state().bpm as f32;
+        let current_bpm = app.state().bpm;
+        if accepted && e.borrow().state() == EngineState::Running {
+            send_engine_command(&e, Cmd::SetBpm(current_bpm), "project BPM");
+        }
 
         if let Some(ui) = weak_ui.upgrade() {
-            ui.set_tempo(current_bpm);
+            ui.set_tempo(current_bpm as f32);
         }
     });
 
@@ -476,7 +612,7 @@ pub fn run() {
         });
 
         if let Ok(AppCommandResult::DeviceAdded(device_id)) = result {
-            let _ = queue_graph(&e, &app);
+            queue_graph(&e, &app);
             update_track_list(&ui, &app);
             ui.set_selected_device_id(SharedString::from(device_id.0.to_string()));
             update_selected_track(&ui, &app, Some(id));
@@ -499,7 +635,7 @@ pub fn run() {
                 track_id: tracks::TrackId(id),
             })
         {
-            let _ = queue_graph(&e, &app);
+            queue_graph(&e, &app);
             update_track_list(&ui, &app);
             ui.set_selected_device_id(SharedString::from(device_id.0.to_string()));
             update_selected_track(&ui, &app, Some(id));
@@ -523,7 +659,7 @@ pub fn run() {
             })
             .is_ok()
         {
-            let _ = queue_graph(&e, &app);
+            queue_graph(&e, &app);
             update_track_list(&ui, &app);
             update_selected_track(&ui, &app, ui_selected_track_id(&ui));
         }
@@ -572,9 +708,11 @@ pub fn run() {
         } else {
             MidiEvent::NoteOff { note }
         };
-        let _ = e
-            .borrow_mut()
-            .send(Cmd::Midi(tracks::TrackId(track), DeviceId(device), event));
+        send_engine_command(
+            &e,
+            Cmd::Midi(tracks::TrackId(track), DeviceId(device), event),
+            "MIDI note event",
+        );
     });
 
     // Add Instrument Track
@@ -601,7 +739,7 @@ pub fn run() {
         if let Ok(AppCommandResult::TrackCreated(track_id)) = result
             && let Some(ui) = weak_ui.upgrade()
         {
-            let _ = queue_graph(&e, &app);
+            queue_graph(&e, &app);
             update_track_list(&ui, &app);
             update_selected_track(&ui, &app, Some(track_id.0));
         }
@@ -631,7 +769,7 @@ pub fn run() {
         if let Ok(AppCommandResult::TrackCreated(track_id)) = result
             && let Some(ui) = weak_ui.upgrade()
         {
-            let _ = queue_graph(&e, &app);
+            queue_graph(&e, &app);
             update_track_list(&ui, &app);
             update_selected_track(&ui, &app, Some(track_id.0));
         }
@@ -663,7 +801,7 @@ pub fn run() {
                 ui_selected_track_id(&ui)
             };
 
-            let _ = queue_graph(&e, &app);
+            queue_graph(&e, &app);
             update_track_list(&ui, &app);
             update_selected_track(&ui, &app, selected);
         }
@@ -762,9 +900,11 @@ pub fn run() {
                 .channel_for_track(tracks::TrackId(id))
                 .map(|channel| channel.gain())
                 .unwrap_or(gain);
-            let _ = e
-                .borrow_mut()
-                .send(Cmd::SetTrackGain(tracks::TrackId(id), actual_gain));
+            send_engine_command(
+                &e,
+                Cmd::SetTrackGain(tracks::TrackId(id), actual_gain),
+                "track gain",
+            );
             if let Some(ui) = weak_ui.upgrade() {
                 update_track_list(&ui, &app);
             }
@@ -808,7 +948,12 @@ pub fn run() {
         update_track_list(&ui, &app);
     }
 
-    ui.run().unwrap();
+    if let Err(error) = ui.run() {
+        eprintln!("UI event loop failed: {error}");
+    }
+    if let Err(error) = engine.borrow_mut().shutdown() {
+        eprintln!("Audio engine shutdown used an error fallback: {error}");
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -816,4 +961,52 @@ pub fn run() {
 fn android_main(app: slint::android::AndroidApp) {
     slint::android::init(app).unwrap();
     run();
+}
+
+#[cfg(test)]
+mod transport_ui_tests {
+    use super::*;
+
+    #[test]
+    fn absolute_ticks_convert_to_slint_bar_beat_tick() {
+        assert_eq!(
+            slint_position_values(960, crate::core::TimeSignature::default()),
+            (1, 2, 0)
+        );
+    }
+
+    #[test]
+    fn time_signature_changes_display_without_changing_absolute_ticks() {
+        let absolute_ticks = 960;
+        let four_four = slint_position_values(
+            absolute_ticks,
+            crate::core::TimeSignature::new(4, 4).unwrap(),
+        );
+        let six_eight = slint_position_values(
+            absolute_ticks,
+            crate::core::TimeSignature::new(6, 8).unwrap(),
+        );
+
+        assert_eq!(four_four, (1, 2, 0));
+        assert_eq!(six_eight, (1, 3, 0));
+        assert_eq!(absolute_ticks, 960);
+    }
+
+    #[test]
+    fn large_bar_number_saturates_at_slint_int_max() {
+        let (bar, beat, tick) =
+            slint_position_values(u64::MAX, crate::core::TimeSignature::default());
+
+        assert_eq!(bar, i32::MAX);
+        assert!(beat > 0);
+        assert!(tick >= 0);
+    }
+
+    #[test]
+    fn failed_and_stopped_engine_states_force_play_button_off() {
+        assert!(!ui_transport_is_playing(EngineState::Failed, true));
+        assert!(!ui_transport_is_playing(EngineState::Stopped, true));
+        assert!(!ui_transport_is_playing(EngineState::ShuttingDown, true));
+        assert!(ui_transport_is_playing(EngineState::Running, true));
+    }
 }

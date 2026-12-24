@@ -7,12 +7,16 @@ export component TransportArea inherits Rectangle {
     callback master-gain-changed(float);
     callback tempo-changed(float);
     callback time-signature-changed(int, int);
+    callback retry-audio();
 
     in property <bool> is-playing: false;
     in property <float> master-gain: 1;
     in property <float> tempo: 120;
     in property <int> time-signature-numerator: 4;
     in property <int> time-signature-denominator: 4;
+    in property <int> position-bar: 1;
+    in property <int> position-beat: 1;
+    in property <int> position-tick: 0;
     in property <string> project-name: "DEV PROJECT";
     in property <string> dsp-status: "DSP: --";
 
@@ -55,6 +59,11 @@ export component TransportArea inherits Rectangle {
                 vertical-alignment: center;
             }
 
+            if root.dsp-status != "Audio available" : Button {
+                text: "Retry audio";
+                clicked => { root.retry-audio(); }
+            }
+
             Text {
                 text: root.project-name;
                 color: #9299a8;
@@ -77,6 +86,9 @@ export component TransportArea inherits Rectangle {
         tempo: root.tempo;
         time-signature-numerator: root.time-signature-numerator;
         time-signature-denominator: root.time-signature-denominator;
+        position-bar: root.position-bar;
+        position-beat: root.position-beat;
+        position-tick: root.position-tick;
 
         toggle(value) => {
             root.toggle(value);

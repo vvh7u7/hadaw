@@ -59,6 +59,10 @@ impl TransportClock {
         self.bpm
     }
 
+    pub fn sample_rate(&self) -> f64 {
+        self.sample_rate
+    }
+
     pub fn set_bpm(&mut self, bpm: f64) -> Result<(), &'static str> {
         Self::validate_bpm(bpm)?;
         self.bpm = bpm;
