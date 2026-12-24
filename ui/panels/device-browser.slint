@@ -1,0 +1,54 @@
+import { Button } from "std-widgets.slint";
+
+export component DeviceBrowser inherits Rectangle {
+    callback add-oscillator();
+    callback add-poly-synth();
+
+    in property <string> selected-track-type: "";
+
+    background: #20232b;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        Text {
+            text: "BROWSER";
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        Rectangle { height: 1px; background: #3a3f4a; }
+
+        Text {
+            text: "INSTRUMENTS";
+            color: #9299a8;
+            font-size: 9px;
+            font-weight: 700;
+        }
+
+        Button {
+            text: "Poly Synth";
+            enabled: root.selected-track-type == "Instrument";
+            clicked => { root.add-poly-synth(); }
+        }
+
+        Button {
+            text: "Oscillator";
+            enabled: root.selected-track-type == "Instrument";
+            clicked => { root.add-oscillator(); }
+        }
+
+        Text {
+            text: root.selected-track-type == "Instrument"
+                ? "Adds the instrument to the selected track."
+                : "Select an instrument track to add a device.";
+            color: #9299a8;
+            font-size: 9px;
+            wrap: word-wrap;
+        }
+
+        Rectangle { vertical-stretch: 1; }
+    }
+}

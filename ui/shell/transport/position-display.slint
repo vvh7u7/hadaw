@@ -1,0 +1,66 @@
+export component PositionDisplay inherits Rectangle {
+    in property <int> bar: 1;
+    in property <int> beat: 1;
+    in property <int> tick: 0;
+
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 0px;
+
+        // BAR
+        Text {
+            text: "BAR";
+            color: #777f8e;
+            font-size: 8px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: " " + (root.bar < 10 ? "00" : root.bar < 100 ? "0" : "")
+                + root.bar;
+            color: #ffffff;
+            font-size: 19px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: ".";
+            color: #777f8e;
+            font-size: 17px;
+            vertical-alignment: center;
+        }
+
+        // BEAT
+        Text {
+            text: root.beat < 10 ? "0" + root.beat : "" + root.beat;
+            color: #ffffff;
+            font-size: 19px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: ".";
+            color: #777f8e;
+            font-size: 17px;
+            vertical-alignment: center;
+        }
+
+        // TICK
+        Text {
+            text: root.tick < 10
+                ? "00" + root.tick
+                : root.tick < 100
+                    ? "0" + root.tick
+                    : "" + root.tick;
+            color: #ffffff;
+            font-size: 19px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}

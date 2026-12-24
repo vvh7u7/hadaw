@@ -1,72 +1,108 @@
 import { Button } from "std-widgets.slint";
+import { TransportBar } from "transport/transport-bar.slint";
 
 export component TransportArea inherits Rectangle {
-    // Events
     callback toggle(bool);
+    callback stop();
+    callback master-gain-changed(float);
+    callback tempo-changed(float);
+    callback time-signature-changed(int, int);
+    callback retry-audio();
 
-    // Input properties
     in property <bool> is-playing: false;
+    in property <float> master-gain: 1;
     in property <float> tempo: 120;
-    in property <string> time-signature: "4/4";
+    in property <int> time-signature-numerator: 4;
+    in property <int> time-signature-denominator: 4;
+    in property <int> position-bar: 1;
+    in property <int> position-beat: 1;
+    in property <int> position-tick: 0;
     in property <string> project-name: "DEV PROJECT";
     in property <string> dsp-status: "DSP: --";
 
-    background: #20232b;
+    background: #17191f;
 
+    // LEFT AND RIGHT TOOLBAR AREAS
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
-        spacing: 14px;
+        spacing: 12px;
 
-        Text {
-            text: "HADAW";
-            color: #ffffff;
-            font-size: 21px;
-            font-weight: 700;
-            vertical-alignment: center;
-        }
-
-        Rectangle {
-            width: 1px;
-            background: #3a3f4a;
-        }
-
-        Button {
-            text: root.is-playing ? "Stop" : "Play";
-
-            clicked => {
-                root.toggle(!root.is-playing);
-            }
-        }
-
-        Text {
-            text: root.tempo + " BPM";
-            color: #ffffff;
-            vertical-alignment: center;
-        }
-
-        Text {
-            text: root.time-signature;
-            color: #9299a8;
-            vertical-alignment: center;
-        }
-
+        // LEFT AREA
         HorizontalLayout {
+            spacing: 10px;
+
+            Text {
+                text: "HADAW";
+                color: #ffffff;
+                font-size: 21px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+
+            // Future buttons can be added here.
+        }
+
+        // Flexible empty space
+        Rectangle {
             horizontal-stretch: 1;
         }
 
-        Text {
-            text: root.dsp-status;
-            color: #9299a8;
-            font-size: 10px;
-            vertical-alignment: center;
+        // RIGHT AREA
+        HorizontalLayout {
+            spacing: 12px;
+
+            Text {
+                text: root.dsp-status;
+                color: #9299a8;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+
+            if root.dsp-status != "Audio available" : Button {
+                text: "Retry audio";
+                clicked => { root.retry-audio(); }
+            }
+
+            Text {
+                text: root.project-name;
+                color: #9299a8;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // CENTERED TRANSPORT BAR
+    TransportBar {
+        width: 530px;
+        height: 44px;
+
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+
+        is-playing: root.is-playing;
+        master-gain: root.master-gain;
+        tempo: root.tempo;
+        time-signature-numerator: root.time-signature-numerator;
+        time-signature-denominator: root.time-signature-denominator;
+        position-bar: root.position-bar;
+        position-beat: root.position-beat;
+        position-tick: root.position-tick;
+
+        toggle(value) => {
+            root.toggle(value);
         }
 
-        Text {
-            text: root.project-name;
-            color: #9299a8;
-            font-size: 11px;
-            vertical-alignment: center;
+        stop => { root.stop(); }
+        master-gain-changed(value) => { root.master-gain-changed(value); }
+
+        tempo-changed(value) => {
+            root.tempo-changed(value);
+        }
+
+        time-signature-changed(numerator, denominator) => {
+            root.time-signature-changed(numerator, denominator);
         }
     }
 }

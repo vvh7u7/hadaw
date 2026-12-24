@@ -1,0 +1,131 @@
+import { Slider, ComboBox } from "std-widgets.slint";
+import { Oscilloscope } from "../../oscilloscope.slint";
+
+export component DeviceEditor inherits Rectangle {
+    callback parameter-changed(int, float);
+    callback frequency-changed(float);
+    callback amplitude-changed(float);
+    callback waveform-changed(string);
+    callback note-event(int, bool);
+
+    in property <string> device-id: "";
+    in property <string> device-name: "";
+    in property <bool> is-oscillator: false;
+    in property <bool> is-poly-synth: false;
+    in property <int> waveform: 0;
+    in property <float> frequency: 440;
+    in property <float> amplitude: 0.2;
+    in property <float> transpose: 0;
+    in property <float> volume: 0.2;
+    in property <float> attack: 0.01;
+    in property <float> decay: 0.12;
+    in property <float> sustain: 0.7;
+    in property <float> release: 0.25;
+    in property <[float]> scope-samples: [];
+
+    background: #17191f;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+
+        Text {
+            text: root.device-id == "" ? "INSPECTOR · NO DEVICE SELECTED" : "INSPECTOR · " + root.device-name;
+            color: #9299a8;
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            vertical-stretch: 1;
+
+            Rectangle {
+                width: 30%;
+                background: #20232b;
+                border-radius: 4px;
+                Oscilloscope {
+                    samples: root.scope-samples;
+                    width: 100%;
+                    height: 100%;
+                }
+            }
+
+            VerticalLayout {
+                spacing: 5px;
+
+                if root.device-id == "": Text {
+                    text: "Select a device in the chain, or add one from the Browser.";
+                    color: #9299a8;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+
+                if root.device-id != "" && root.is-oscillator: VerticalLayout {
+                    Text { text: "Waveform"; color: #9299a8; font-size: 10px; }
+                    ComboBox {
+                        model: ["Sine", "Square", "Saw", "Triangle"];
+                        current-value: root.waveform == 1 ? "Square" : root.waveform == 2 ? "Saw" : root.waveform == 3 ? "Triangle" : "Sine";
+                        selected(value) => { root.waveform-changed(value); }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "Frequency"; color: #9299a8; font-size: 10px; }
+                        Slider { horizontal-stretch: 1; minimum: 20; maximum: 2000; value: root.frequency; changed => { root.frequency-changed(self.value); } }
+                        Text { text: "Level"; color: #9299a8; font-size: 10px; }
+                        Slider { horizontal-stretch: 1; minimum: 0; maximum: 1; value: root.amplitude; changed => { root.amplitude-changed(self.value); } }
+                    }
+                }
+
+                if root.device-id != "" && !root.is-oscillator && !root.is-poly-synth: Text {
+                    text: "This device has no editor yet.";
+                    color: #9299a8;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+
+                if root.device-id != "" && root.is-poly-synth: VerticalLayout {
+                    HorizontalLayout {
+                        spacing: 5px;
+                        Text { text: "Wave"; color: #9299a8; font-size: 9px; }
+                        ComboBox {
+                            model: ["Sine", "Saw", "Square", "Triangle"];
+                            current-value: root.waveform == 1 ? "Saw" : root.waveform == 2 ? "Square" : root.waveform == 3 ? "Triangle" : "Sine";
+                            selected(value) => { root.parameter-changed(100, value == "Sine" ? 0 : value == "Saw" ? 1 : value == "Square" ? 2 : 3); }
+                        }
+                        Text { text: "Transpose"; color: #9299a8; font-size: 9px; }
+                        Slider { horizontal-stretch: 1; minimum: -24; maximum: 24; value: root.transpose; changed => { root.parameter-changed(101, self.value); } }
+                        Text { text: "Volume"; color: #9299a8; font-size: 9px; }
+                        Slider { horizontal-stretch: 1; minimum: 0; maximum: 1; value: root.volume; changed => { root.parameter-changed(102, self.value); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 5px;
+                        Text { text: "A"; color: #9299a8; font-size: 9px; }
+                        Slider { horizontal-stretch: 1; minimum: 0; maximum: 5; value: root.attack; changed => { root.parameter-changed(103, self.value); } }
+                        Text { text: "D"; color: #9299a8; font-size: 9px; }
+                        Slider { horizontal-stretch: 1; minimum: 0; maximum: 5; value: root.decay; changed => { root.parameter-changed(104, self.value); } }
+                        Text { text: "S"; color: #9299a8; font-size: 9px; }
+                        Slider { horizontal-stretch: 1; minimum: 0; maximum: 1; value: root.sustain; changed => { root.parameter-changed(105, self.value); } }
+                        Text { text: "R"; color: #9299a8; font-size: 9px; }
+                        Slider { horizontal-stretch: 1; minimum: 0; maximum: 10; value: root.release; changed => { root.parameter-changed(106, self.value); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 2px;
+                        for key in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]: Rectangle {
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 2px;
+                            background: Math.mod(key, 12) == 1 || Math.mod(key, 12) == 3 || Math.mod(key, 12) == 6 || Math.mod(key, 12) == 8 || Math.mod(key, 12) == 10 ? #566174 : #d2d7df;
+                            TouchArea {
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.down { root.note-event(60 + key, true); }
+                                    else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.note-event(60 + key, false); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

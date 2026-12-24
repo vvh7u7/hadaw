@@ -8,10 +8,22 @@ export struct TrackView {
     muted: bool,
     solo: bool,
     armed: bool,
+    gain: float,
 }
 
 export struct DeviceView {
     id: string,
     name: string,
+    kind: string,
+    is_poly_synth: bool,
+    waveform: int,
+    frequency: float,
+    amplitude: float,
+    transpose: float,
+    volume: float,
+    attack: float,
+    decay: float,
+    sustain: float,
+    release: float,
 }
 

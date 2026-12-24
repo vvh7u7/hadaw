@@ -1,0 +1,309 @@
+export component DrumControl inherits Rectangle {
+    callback value-changed(float);
+
+    in property <float> value: 120;
+    in property <float> minimum: 0;
+    in property <float> maximum: 999;
+
+    // Value increment settings
+    in property <float> value-step: 1;
+    in property <float> wheel-step: root.value-step;
+
+    // Drag sensitivity
+    in property <length> sensitivity: 8px;
+
+    // Value labels
+    in property <string> unit: "";
+    in property <length> unit-width: 22px;
+
+    in property <string> value-label: "";
+    in property <string> upper-label: "";
+    in property <string> lower-label: "";
+
+    // Interaction settings
+    in property <bool> editable: true;
+    in property <bool> drag-enabled: true;
+    in property <bool> wheel-enabled: true;
+
+    // Display settings
+    in property <bool> drum-enabled: true;
+    in property <bool> show-drum-on-hover: true;
+    in property <bool> always-show-drum: false;
+
+    // Value change direction
+    in property <bool> drag-up-increases: true;
+    in property <bool> wheel-up-increases: false;
+
+    // Drag state
+    property <length> last-y: 0px;
+    property <length> drag-offset: 0px;
+    property <bool> is-dragging: false;
+
+    // Drum dimensions
+    property <length> center-height: min(18px, root.height - 2px);
+    property <length> neighbor-height: min(12px, root.height / 3);
+    property <length> step-distance: max(8px, root.height / 3);
+
+    // Drum visibility
+    property <bool> is-open:
+        root.drum-enabled
+        && (
+            root.always-show-drum
+            || (root.show-drum-on-hover && area.has-hover)
+            || root.is-dragging
+        );
+
+    background: transparent;
+    width: 68px;
+    height: 36px;
+    clip: true;
+
+    area := TouchArea {
+        width: parent.width;
+        height: parent.height;
+
+        mouse-cursor: root.is-dragging
+            ? MouseCursor.grabbing
+            : MouseCursor.default;
+
+        // Handle drag start and end
+        pointer-event(event) => {
+            if (
+                event.kind == PointerEventKind.down
+                && root.editable
+                && root.drag-enabled
+            ) {
+                root.last-y = self.mouse-y;
+                root.drag-offset = 0px;
+                root.is-dragging = false;
+            } else if (
+                event.kind == PointerEventKind.up
+                || event.kind == PointerEventKind.cancel
+            ) {
+                root.drag-offset = 0px;
+                root.is-dragging = false;
+            }
+        }
+
+        // Update value while dragging
+        moved => {
+            if (
+                root.editable
+                && root.drag-enabled
+                && self.pressed
+                && root.sensitivity > 0px
+                && root.value-step > 0
+            ) {
+                let movement = self.mouse-y - root.last-y;
+
+                root.drag-offset += movement;
+                root.last-y = self.mouse-y;
+
+                if (
+                    root.drag-offset >= 2px
+                    || root.drag-offset <= -2px
+                ) {
+                    root.is-dragging = true;
+                }
+
+                // Drag upwards
+                if (root.drag-offset <= -root.sensitivity) {
+                    let steps = floor(
+                        -root.drag-offset / root.sensitivity
+                    );
+
+                    let delta = steps * root.value-step;
+
+                    root.value-changed(
+                        max(
+                            root.minimum,
+                            min(
+                                root.maximum,
+                                root.value + (
+                                    root.drag-up-increases
+                                    ? delta
+                                    : -delta
+                                )
+                            )
+                        )
+                    );
+
+                    root.drag-offset +=
+                        steps * root.sensitivity;
+                }
+
+                // Drag downwards
+                if (root.drag-offset >= root.sensitivity) {
+                    let steps = floor(
+                        root.drag-offset / root.sensitivity
+                    );
+
+                    let delta = steps * root.value-step;
+
+                    root.value-changed(
+                        max(
+                            root.minimum,
+                            min(
+                                root.maximum,
+                                root.value + (
+                                    root.drag-up-increases
+                                    ? -delta
+                                    : delta
+                                )
+                            )
+                        )
+                    );
+
+                    root.drag-offset -=
+                        steps * root.sensitivity;
+                }
+            }
+        }
+
+        // Update value using the mouse wheel
+        scroll-event(event) => {
+            if (
+                !root.editable
+                || !root.wheel-enabled
+                || root.wheel-step <= 0
+            ) {
+                reject
+            } else if (event.delta-y < 0px) {
+                root.value-changed(
+                    max(
+                        root.minimum,
+                        min(
+                            root.maximum,
+                            root.value + (
+                                root.wheel-up-increases
+                                ? root.wheel-step
+                                : -root.wheel-step
+                            )
+                        )
+                    )
+                );
+
+                accept
+            } else if (event.delta-y > 0px) {
+                root.value-changed(
+                    max(
+                        root.minimum,
+                        min(
+                            root.maximum,
+                            root.value + (
+                                root.wheel-up-increases
+                                ? -root.wheel-step
+                                : root.wheel-step
+                            )
+                        )
+                    )
+                );
+
+                accept
+            } else {
+                reject
+            }
+        }
+
+        // Unit label
+        if root.unit != "": Text {
+            x: 0px;
+            y: 0px;
+            width: root.unit-width;
+            height: root.height;
+
+            text: root.unit;
+            color: #9299a8;
+            font-size: 9px;
+
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        // Drum display area
+        Rectangle {
+            x: root.unit == "" ? 0px : root.unit-width;
+            y: 0px;
+
+            width: parent.width
+                - (root.unit == "" ? 0px : root.unit-width);
+
+            height: parent.height;
+
+            background: transparent;
+            clip: true;
+
+            // Upper value (lower than the current value)
+            if root.is-open: Text {
+                x: 0px;
+
+                y: (root.height - root.center-height) / 2
+                    - root.neighbor-height
+                    + root.drag-offset;
+
+                width: parent.width;
+                height: root.neighbor-height;
+
+                text: root.upper-label != ""
+                    ? root.upper-label
+                    : root.value > root.minimum
+                        ? root.value - root.value-step
+                        : "";
+
+                color: #788195;
+                font-size: 12px;
+
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            // Lower value (higher than the current value)
+            if root.is-open: Text {
+                x: 0px;
+
+                y: (root.height + root.center-height) / 2
+                    + root.drag-offset;
+
+                width: parent.width;
+                height: root.neighbor-height;
+
+                text: root.lower-label != ""
+                    ? root.lower-label
+                    : root.value < root.maximum
+                        ? root.value + root.value-step
+                        : "";
+
+                color: #788195;
+                font-size: 12px;
+
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            // Current value
+            Text {
+                x: 0px;
+                y: (root.height - root.center-height) / 2;
+
+                width: parent.width;
+                height: root.center-height;
+
+                text: root.value-label != ""
+                    ? root.value-label
+                    : root.value;
+
+                color: #ffffff;
+                font-size: root.is-open ? 20px : 16px;
+                font-weight: 700;
+
+                horizontal-alignment: center;
+                vertical-alignment: center;
+
+                animate font-size {
+                    duration: 120ms;
+                    easing: ease-out;
+                }
+            }
+        }
+    }
+}

@@ -12,6 +12,7 @@ export component ArrangerPanel inherits Rectangle {
     callback set-track-muted(string, bool);
     callback set-track-solo(string, bool);
     callback set-track-armed(string, bool);
+    callback set-track-gain(string, float);
 
     in property <[TrackView]> tracks: [];
     in property <string> selected-track-id: "";
@@ -25,21 +26,22 @@ export component ArrangerPanel inherits Rectangle {
 
     // Shared horizontal timeline position
     in-out property <length> timeline-scroll-x: 0px;
+    // The grid is deliberately expressed in bars and beats, so clip lanes can
+    // later use the same timeline coordinates without changing track layout.
+    property <length> bar-width: 160px;
+    property <length> timeline-width: 5120px;
 
     background: #17191f;
 
     // Main content wrapper.
     // The global resizer is placed outside this layout.
     Rectangle {
-        width: parent.width;
-        height: parent.height;
 
         VerticalLayout {
-            spacing: 0px;
 
             // ARRANGER TITLE
             Rectangle {
-                height: 44px;
+                height: 28px;
                 background: #20232b;
 
                 HorizontalLayout {
@@ -58,8 +60,7 @@ export component ArrangerPanel inherits Rectangle {
 
             // HEADER TOOLBAR + TIMELINE RULER
             HorizontalLayout {
-                spacing: 0px;
-                height: 76px;
+                height: 38px;
 
                 // TRACK HEADER TOOLBAR
                 Rectangle {
@@ -67,7 +68,8 @@ export component ArrangerPanel inherits Rectangle {
                     background: #252b35;
 
                     VerticalLayout {
-                        padding: 8px;
+                        padding-left: 12px;
+                        padding-right: 12px;
                         alignment: center;
 
                         Text {
@@ -87,37 +89,48 @@ export component ArrangerPanel inherits Rectangle {
                     Flickable {
                         width: parent.width;
                         height: parent.height;
-                        content-width: 2400px;
-                        content-height: 76px;
+                        content-width: root.timeline-width;
+                        content-height: 42px;
                         content-x <=> root.timeline-scroll-x;
 
                         Rectangle {
-                            width: 2400px;
-                            height: 76px;
+                            width: root.timeline-width;
+                            height: 42px;
                             background: #252b35;
 
                             for bar in [
                                 0, 1, 2, 3, 4, 5, 6, 7,
-                                8, 9, 10, 11, 12, 13, 14, 15
+                                8, 9, 10, 11, 12, 13, 14, 15,
+                                16, 17, 18, 19, 20, 21, 22, 23,
+                                24, 25, 26, 27, 28, 29, 30, 31
                             ]: Rectangle {
-                                x: bar * 150px;
-                                width: 150px;
-                                height: 76px;
-                                background: #252b35;
+                                x: bar * root.bar-width;
+                                width: root.bar-width;
+                                height: 42px;
+                                background: Math.mod(bar, 2) == 0 ? #252b35 : #272d37;
 
                                 Text {
                                     x: 8px;
-                                    y: 8px;
+                                    y: 6px;
                                     text: bar + 1;
                                     color: #9299a8;
                                     font-size: 10px;
                                 }
 
-                                Rectangle {
-                                    y: 28px;
+                                for beat in [1, 2, 3]: Rectangle {
+                                    x: beat * 40px;
+                                    y: 24px;
                                     width: 1px;
-                                    height: 48px;
+                                    height: 18px;
                                     background: #343b48;
+                                }
+
+                                Rectangle {
+                                    x: root.bar-width - 1px;
+                                    y: 0px;
+                                    width: 1px;
+                                    height: 42px;
+                                    background: #465061;
                                 }
                             }
                         }
@@ -138,12 +151,10 @@ export component ArrangerPanel inherits Rectangle {
                         height: row-height;
 
                         VerticalLayout {
-                            spacing: 0px;
 
                             // TRACK HEADER + TIMELINE LANE
                             HorizontalLayout {
                                 height: track-row.row-height - 6px;
-                                spacing: 0px;
 
                                 // TRACK HEADER
                                 TrackHeader {
@@ -156,6 +167,7 @@ export component ArrangerPanel inherits Rectangle {
                                     muted: track.muted;
                                     solo: track.solo;
                                     armed: track.armed;
+                                    gain: track.gain;
 
                                     selected: root.selected-track-id == track.id;
 
@@ -178,6 +190,10 @@ export component ArrangerPanel inherits Rectangle {
                                     set-armed(value) => {
                                         root.set-track-armed(track.id, value);
                                     }
+
+                                    set-gain(value) => {
+                                        root.set-track-gain(track.id, value);
+                                    }
                                 }
 
                                 // TIMELINE LANE
@@ -188,39 +204,46 @@ export component ArrangerPanel inherits Rectangle {
                                     Flickable {
                                         width: parent.width;
                                         height: parent.height;
-                                        content-width: 2400px;
+                                        content-width: root.timeline-width;
                                         content-height: track-row.row-height - 6px;
                                         content-x <=> root.timeline-scroll-x;
 
                                         Rectangle {
-                                            width: 2400px;
+                                            width: root.timeline-width;
                                             height: track-row.row-height - 6px;
                                             background: #20232b;
 
                                             for bar in [
                                                 0, 1, 2, 3, 4, 5, 6, 7,
-                                                8, 9, 10, 11, 12, 13, 14, 15
+                                                8, 9, 10, 11, 12, 13, 14, 15,
+                                                16, 17, 18, 19, 20, 21, 22, 23,
+                                                24, 25, 26, 27, 28, 29, 30, 31
                                             ]: Rectangle {
-                                                x: bar * 150px;
-                                                width: 150px;
+                                                x: bar * root.bar-width;
+                                                width: root.bar-width;
                                                 height: parent.height;
-                                                background: #20232b;
+                                                background: Math.mod(bar, 2) == 0 ? #20232b : #222832;
 
-                                                Rectangle {
+                                                for beat in [1, 2, 3]: Rectangle {
+                                                    x: beat * 40px;
                                                     width: 1px;
                                                     height: parent.height;
-                                                    background: #303744;
+                                                    background: #2a303b;
+                                                }
+
+                                                Rectangle {
+                                                    x: root.bar-width - 1px;
+                                                    width: 1px;
+                                                    height: parent.height;
+                                                    background: #394251;
                                                 }
                                             }
                                         }
                                     }
 
                                     if root.selected-track-id == track.id: Rectangle {
-                                        width: parent.width;
-                                        height: parent.height;
                                         border-width: 1px;
                                         border-color: #536d91;
-                                        background: transparent;
                                     }
                                 }
                             }
@@ -291,11 +314,10 @@ export component ArrangerPanel inherits Rectangle {
             }
             // ADD TRACK FOOTER
             Rectangle {
-                height: 52px;
+                height: 42px;
                 background: #252b35;
 
                 HorizontalLayout {
-                    spacing: 0px;
 
                     // LEFT: TRACK HEADER FOOTER
                     Rectangle {
@@ -308,8 +330,8 @@ export component ArrangerPanel inherits Rectangle {
 
                         Button {
                         text: "+";
-                        width: 36px;
-                        height: 36px;
+                        width: 30px;
+                        height: 30px;
 
                         clicked => {
                             root.add-menu-open = !root.add-menu-open;
@@ -320,7 +342,7 @@ export component ArrangerPanel inherits Rectangle {
                         // ADD TRACK POPUP MENU
                         if root.add-menu-open: Rectangle {
                             x: 8px;
-                            y: -96px;
+                            y: -94px;
 
                             width: 180px;
                             height: 88px;
@@ -366,10 +388,9 @@ export component ArrangerPanel inherits Rectangle {
     // Positioned outside VerticalLayout to avoid layout conflicts.
     Rectangle {
         x: root.track-header-width - 6px;
-        y: 44px;
+        y: 28px;
         width: 12px;
-        height: max(0px, root.height - 44px - 52px);
-        background: transparent;
+        height: max(0px, root.height - 28px - 42px);
 
         Rectangle {
             x: 5px;

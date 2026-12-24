@@ -105,8 +105,17 @@ impl Project {
 
     pub fn remove_track(&mut self, id: TrackId) -> Option<Track> {
         let index = self.tracks.iter().position(|track| track.id == id)?;
-
-        Some(self.tracks.remove(index))
+        let removed = self.tracks.remove(index);
+        for device_id in removed.devices.iter().copied() {
+            let still_used = self
+                .tracks
+                .iter()
+                .any(|track| track.devices.contains(&device_id));
+            if !still_used {
+                self.devices.remove(device_id);
+            }
+        }
+        Some(removed)
     }
 
     pub fn get_track(&self, id: TrackId) -> Option<&Track> {
@@ -136,6 +145,10 @@ impl Project {
 
     pub fn get_device(&self, id: DeviceId) -> Option<&dyn Device> {
         self.devices.get(id)
+    }
+
+    pub fn get_device_mut(&mut self, id: DeviceId) -> Option<&mut dyn Device> {
+        self.devices.get_mut(id)
     }
 
     pub fn devices(&self) -> &DeviceRegistry {

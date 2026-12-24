@@ -1,14 +1,16 @@
-import { Button, Slider, ComboBox, ListView, LineEdit } from "std-widgets.slint";
-import { Oscilloscope } from "oscilloscope.slint";
 import { TransportArea } from "shell/transport-area.slint";
 import { TrackView, DeviceView } from "models.slint";
 import { ArrangerPanel } from "panels/arranger/arranger-panel.slint";
 import { DevicePanel } from "panels/device/device-panel.slint";
+import { DeviceBrowser } from "panels/device-browser.slint";
 
 
 export component MainWindow inherits Window {
     // Existing application callbacks. Keep these stable while the UI is reorganized.
     callback toggle(bool);
+    callback stop();
+    callback retry-audio();
+    callback master-gain-changed(float);
     callback frequency-changed(float);
     callback amplitude-changed(float);
     callback waveform-changed(string);
@@ -19,11 +21,20 @@ export component MainWindow inherits Window {
     callback select-track(string);
     callback rename-track(string);
     callback add-oscillator();
+    callback add-poly-synth();
+    callback remove-device(string);
+    callback synth-parameter-changed(int, float);
+    callback note-event(int, bool);
+    callback select-device(string);
+    callback set-track-gain(string, float);
     callback set-track-height(string, float);
 
     callback set-track-muted(string, bool);
     callback set-track-solo(string, bool);
     callback set-track-armed(string, bool);
+
+    callback tempo-changed(float);
+    callback time-signature-changed(int, int);
 
     in property <string> selected_track_id: "";
     in property <[TrackView]> tracks: [];
@@ -31,10 +42,31 @@ export component MainWindow inherits Window {
     in property <string> selected_track_type: "";
     in property <int> selected_track_device_count: 0;
     in property <[DeviceView]> selected_track_devices: [];
+    in property <string> selected_device_id: "";
+    in property <string> selected_device_name: "";
+    in property <bool> selected_device_is_oscillator: false;
+    in property <bool> selected_device_is_poly_synth: false;
+    in property <int> selected_device_waveform: 0;
+    in property <float> selected_device_frequency: 440;
+    in property <float> selected_device_amplitude: 0.2;
+    in property <float> selected_device_transpose: 0;
+    in property <float> selected_device_volume: 0.2;
+    in property <float> selected_device_attack: 0.01;
+    in property <float> selected_device_decay: 0.12;
+    in property <float> selected_device_sustain: 0.7;
+    in property <float> selected_device_release: 0.25;
+    in property <float> tempo: 120;
+    in property <float> master-gain: 1;
+    in property <string> dsp-status: "Audio starting";
+    in property <int> time-signature-numerator: 4;
+    in property <int> time-signature-denominator: 4;
+    in property <int> position-bar: 1;
+    in property <int> position-beat: 1;
+    in property <int> position-tick: 0;
 
-    property <bool> on: false;
-    property <float> frequency: 440;
-    property <float> amplitude: 0.2;
+    in-out property <bool> on: false;
+    property <length> device-panel-height: 250px;
+    property <length> device-panel-drag-start: 250px;
 
     in-out property <[float]> scope_samples: [];
     in-out property <string> rename_text: "";
@@ -55,76 +87,136 @@ export component MainWindow inherits Window {
             height: 58px;
 
             is-playing: root.on;
-            tempo: 120;
-            time-signature: "4/4";
+            master-gain: root.master-gain;
+            dsp-status: root.dsp-status;
+            tempo: root.tempo;
+            time-signature-numerator: root.time-signature-numerator;
+            time-signature-denominator: root.time-signature-denominator;
+            position-bar: root.position-bar;
+            position-beat: root.position-beat;
+            position-tick: root.position-tick;
+
+
             project-name: "DEV PROJECT";
 
             toggle(value) => {
                 root.on = value;
                 root.toggle(value);
             }
+
+            stop => {
+                root.on = false;
+                root.stop();
+            }
+            retry-audio => { root.retry-audio(); }
+            master-gain-changed(value) => { root.master-gain-changed(value); }
+
+            tempo-changed(value) => {
+                root.tempo-changed(value);
+            }
+
+            time-signature-changed(numerator, denominator) => {
+                root.time-signature-changed(numerator, denominator);
+            }
         }
 
-        // MAIN WORKSPACE: ARRANGER
-        ArrangerPanel {
+        // Browser sits beside the main arranger workspace.
+        HorizontalLayout {
             vertical-stretch: 1;
+            spacing: 0px;
 
-            tracks: root.tracks;
-            selected-track-id: root.selected_track_id;
-
-            add-instrument-track => {
-                root.add-instrument-track();
+            DeviceBrowser {
+                width: 188px;
+                selected-track-type: root.selected_track_type;
+                add-oscillator => { root.add-oscillator(); }
+                add-poly-synth => { root.add-poly-synth(); }
             }
 
-            add-audio-track => {
-                root.add-audio-track();
-            }
+            ArrangerPanel {
+                horizontal-stretch: 1;
+                tracks: root.tracks;
+                selected-track-id: root.selected_track_id;
 
-            remove-track(id) => {
-                root.remove-track(id);
+                add-instrument-track => { root.add-instrument-track(); }
+                add-audio-track => { root.add-audio-track(); }
+                remove-track(id) => { root.remove-track(id); }
+                select-track(id) => { root.select-track(id); }
+                set-track-height(id, height) => { root.set-track-height(id, height); }
+                set-track-muted(id, value) => { root.set-track-muted(id, value); }
+                set-track-solo(id, value) => { root.set-track-solo(id, value); }
+                set-track-armed(id, value) => { root.set-track-armed(id, value); }
+                set-track-gain(id, value) => { root.set-track-gain(id, value); }
             }
+        }
 
-            select-track(id) => {
-                root.select-track(id);
+        Rectangle {
+            height: 8px;
+            background: #17191f;
+            Rectangle {
+                y: 3px; width: parent.width; height: 2px;
+                background: device-panel-resizer.has-hover ? #82a9e8 : #3a3f4a;
             }
-
-            set-track-height(id, height) => {
-                root.set-track-height(id, height);
-            }
-
-            set-track-muted(id, value) => {
-                root.set-track-muted(id, value);
-            }
-
-            set-track-solo(id, value) => {
-                root.set-track-solo(id, value);
-            }
-
-            set-track-armed(id, value) => {
-                root.set-track-armed(id, value);
+            device-panel-resizer := TouchArea {
+                mouse-cursor: ns-resize;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down {
+                        root.device-panel-drag-start = root.device-panel-height;
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.device-panel-height = max(
+                            180px,
+                            min(root.height - 360px, root.device-panel-drag-start - self.mouse-y + self.pressed-y)
+                        );
+                    }
+                }
             }
         }
 
         // BOTTOM: DEVICE WORKSPACE
         DevicePanel {
-            height: 286px;
+            height: root.device-panel-height;
 
             selected-track-id: root.selected_track_id;
             selected-track-name: root.selected_track_name;
             selected-track-type: root.selected_track_type;
             selected-track-devices: root.selected_track_devices;
+            selected-device-id: root.selected_device_id;
+            selected-device-name: root.selected_device_name;
+            selected-device-is-oscillator: root.selected_device_is_oscillator;
+            selected-device-is-poly-synth: root.selected_device_is_poly_synth;
+            selected-device-waveform: root.selected_device_waveform;
+            selected-device-frequency: root.selected_device_frequency;
+            selected-device-amplitude: root.selected_device_amplitude;
+            selected-device-transpose: root.selected_device_transpose;
+            selected-device-volume: root.selected_device_volume;
+            selected-device-attack: root.selected_device_attack;
+            selected-device-decay: root.selected_device_decay;
+            selected-device-sustain: root.selected_device_sustain;
+            selected-device-release: root.selected_device_release;
 
             rename-text: root.rename_text;
-            frequency: root.frequency;
-            amplitude: root.amplitude;
             scope-samples: root.scope_samples;
 
             rename-track(name) => {
                 root.rename-track(name);
             }
 
-            add-oscillator => {
-                root.add-oscillator();
+            remove-device(id) => {
+                root.remove-device(id);
+            }
+
+            select-device(id) => {
+                root.select-device(id);
+            }
+
+            synth-parameter-changed(id, value) => {
+                root.synth-parameter-changed(id, value);
+            }
+
+            note-event(note, pressed) => {
+                root.note-event(note, pressed);
             }
 
             frequency-changed(value) => {

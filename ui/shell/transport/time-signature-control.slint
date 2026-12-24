@@ -1,0 +1,127 @@
+import { DrumControl } from "../controls/drum-control.slint";
+
+export component TimeSignatureControl inherits Rectangle {
+    callback time-signature-changed(int, int);
+
+    in property <int> numerator: 4;
+    in property <int> denominator: 4;
+
+    property <int> denominator-index:
+        root.denominator >= 32 ? 5 :
+        root.denominator >= 16 ? 4 :
+        root.denominator >= 8 ? 3 :
+        root.denominator >= 4 ? 2 :
+        root.denominator >= 2 ? 1 : 0;
+
+    property <string> denominator-label:
+        root.denominator-index == 0 ? "1" :
+        root.denominator-index == 1 ? "2" :
+        root.denominator-index == 2 ? "4" :
+        root.denominator-index == 3 ? "8" :
+        root.denominator-index == 4 ? "16" : "32";
+
+    property <string> denominator-upper-label:
+        root.denominator-index == 0 ? "" :
+        root.denominator-index == 1 ? "1" :
+        root.denominator-index == 2 ? "2" :
+        root.denominator-index == 3 ? "4" :
+        root.denominator-index == 4 ? "8" : "16";
+
+    property <string> denominator-lower-label:
+        root.denominator-index == 5 ? "" :
+        root.denominator-index == 0 ? "2" :
+        root.denominator-index == 1 ? "4" :
+        root.denominator-index == 2 ? "8" :
+        root.denominator-index == 3 ? "16" : "32";
+
+    background: transparent;
+    width: 72px;
+    height: 36px;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 2px;
+
+        DrumControl {
+            width: 30px;
+            height: 36px;
+
+            value: root.numerator;
+            minimum: 1;
+            maximum: 32;
+
+            value-step: 1;
+            wheel-step: 1;
+            sensitivity: 8px;
+
+            drag-up-increases: true;
+            wheel-up-increases: false;
+
+            editable: true;
+            drag-enabled: true;
+            wheel-enabled: true;
+
+            drum-enabled: true;
+            show-drum-on-hover: true;
+
+            value-changed(value) => {
+                root.time-signature-changed(
+                    round(value),
+                    root.denominator
+                );
+            }
+        }
+
+        Text {
+            width: 8px;
+            text: "/";
+            color: #9299a8;
+            font-size: 15px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        DrumControl {
+            width: 30px;
+            height: 36px;
+
+            value: root.denominator-index;
+            minimum: 0;
+            maximum: 5;
+
+            value-step: 1;
+            wheel-step: 1;
+            sensitivity: 8px;
+
+            value-label: root.denominator-label;
+            upper-label: root.denominator-upper-label;
+            lower-label: root.denominator-lower-label;
+
+            drag-up-increases: true;
+            wheel-up-increases: false;
+
+            editable: true;
+            drag-enabled: true;
+            wheel-enabled: true;
+
+            drum-enabled: true;
+            show-drum-on-hover: true;
+
+            value-changed(value) => {
+                let index = round(value);
+
+                let new-denominator =
+                    index == 0 ? 1 :
+                    index == 1 ? 2 :
+                    index == 2 ? 4 :
+                    index == 3 ? 8 :
+                    index == 4 ? 16 : 32;
+
+                root.time-signature-changed(
+                    root.numerator,
+                    new-denominator
+                );
+            }
+        }
+    }
+}

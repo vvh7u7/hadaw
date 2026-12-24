@@ -1,12 +1,14 @@
 pub mod device;
 pub mod oscillator;
 pub mod parameters;
+pub mod poly_synth;
 pub mod processor;
 pub mod registry;
 
-pub use device::Device;
+pub use device::{Device, MidiEvent};
 pub use oscillator::OscillatorDevice;
 pub use parameters::{ParameterId, ParameterInfo, ParameterKind, ParameterValue};
+pub use poly_synth::PolySynthDevice;
 pub use processor::{AudioProcessor, ProcessContext, ProcessSpec};
 pub use registry::DeviceRegistry;
 
